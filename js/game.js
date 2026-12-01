@@ -1,0 +1,825 @@
+import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pickStep, shade, TAU, frameToCanvas } from './engine.js';
+import { Particles, Lights, K, flare, sparkle } from './fx.js';
+import { drawLayer, drawBurger, drawPattyTop, drawBunTop, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp } from './sprites.js';
+import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, DONE, TOAST, doneCat, toastCat, recipe } from './data.js';
+import { unlock as audioUnlock, sizzle, sfx, setEnabled } from './audio.js';
+
+const $ = (s) => document.querySelector(s);
+const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
+const rng = new Rng(20261201);
+let uid = 1;
+
+// ───────── 저장 ─────────
+const SAVE_KEY = 'burger-collector-v1';
+const defaultState = () => ({
+  coins: 0, unlocked: Object.fromEntries(STARTER.map((k) => [k, 1])), slots: 2, heat: 0, thermo: false,
+  found: {}, hints: {}, served: 0, earned: 0, sound: true, unseen: 0, tutorial: true,
+});
+let S = defaultState();
+try {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (raw) S = Object.assign(defaultState(), JSON.parse(raw));
+} catch (e) { /* 저장소 없음 */ }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* 무시 */ } }
+
+const heatMult = () => UPGRADES.heat.mult[S.heat];
+const MAX_LAYERS = 30;
+
+// ───────── 주방 상태 ─────────
+let grill = new Array(6).fill(null);
+const board = { layers: [], lid: null };
+
+// ───────── 토스트 ─────────
+function toast(msg, ms = 2200) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, ms);
+}
+
+// ───────── 그릴 장면 ─────────
+const GW = 184, GH = 124, GC = 92;
+const grillScr = new Screen($('#grill'), GW, GH);
+const gParts = new Particles(rng), gLights = new Lights();
+const STEEL = H(['#0d0e11', '#15161b', '#1d1f25', '#262930', '#31353e', '#434855', '#5d6372']);
+const PLATE_TOP = 18, PLATE_BOT = 106;
+
+function slotPos(i, n) {
+  if (n <= 3) {
+    const xs = n === 1 ? [GC] : n === 2 ? [60, 124] : [36, 92, 148];
+    return { x: xs[i], y: 64 };
+  }
+  const topN = Math.ceil(n / 2), botN = n - topN;
+  const row = i < topN ? 0 : 1, k = row ? i - topN : i, m = row ? botN : topN;
+  const xs = m === 2 ? [60, 124] : [36, 92, 148];
+  return { x: xs[k], y: row ? 86 : 42 };
+}
+
+let grillStatic = null;
+function buildGrillStatic() {
+  const f = new Frame(GW, GH);
+  // 뒷벽 받침
+  for (let y = PLATE_TOP - 6; y < PLATE_TOP; y++) {
+    const half = 77;
+    for (let x = GC - half; x < GC + half; x++) {
+      const st = y === PLATE_TOP - 6 ? 6 : y === PLATE_TOP - 5 ? 5 : y === PLATE_TOP - 1 ? 1 : 3.2 - (x - GC) / half * 0.6;
+      f.px(x, y, pickStep(STEEL, st));
+    }
+  }
+  // 철판: 결 방향 브러시 + 위쪽에 후드 조명 반사 띠
+  for (let y = PLATE_TOP; y < PLATE_BOT; y++) {
+    const v = (y - PLATE_TOP) / (PLATE_BOT - PLATE_TOP);
+    const half = lerp(78, 88, v);
+    const x0 = Math.round(GC - half), x1 = Math.round(GC + half) - 1;
+    const rowJit = (hash2(0, y, 7) - 0.5) * 0.25;
+    for (let x = x0; x <= x1; x++) {
+      const u = (x - x0) / (x1 - x0);
+      const refl = Math.exp(-Math.pow((v - 0.12) / 0.07, 2)) * 1.1 * (1 - Math.abs(u - 0.45));
+      let st = 2.2 + (1 - v) * 0.5 - (u - 0.4) * 0.6 + rowJit + refl + (hash2(x >> 3, y, 3) - 0.5) * 0.12;
+      let c = pickStep(STEEL, st);
+      if (x === x0) c = STEEL[5];
+      else if (x === x0 + 1) c = STEEL[4];
+      else if (x === x1) c = STEEL[1];
+      if (y === PLATE_TOP) c = STEEL[6];
+      if (y >= PLATE_BOT - 3 && y < PLATE_BOT - 1) c = y === PLATE_BOT - 3 ? STEEL[0] : STEEL[1]; // 기름 홈
+      f.px(x, y, c);
+    }
+  }
+  // 앞쪽 판
+  for (let y = PLATE_BOT; y < PLATE_BOT + 13; y++) {
+    const half = 90;
+    for (let x = GC - half; x < GC + half; x++) {
+      const v = (y - PLATE_BOT) / 13;
+      let st = y === PLATE_BOT ? 6 : y === PLATE_BOT + 1 ? 5 : y === PLATE_BOT + 12 ? 0 : 3.4 - v * 1.6 - (x - GC) / half * 0.4;
+      if (x === GC - half || x === GC + half - 1) st = 1;
+      f.px(x, y, pickStep(STEEL, st));
+    }
+  }
+  // 노브
+  for (const kx of [36, GC, 148]) {
+    f.ellipse(kx, PLATE_BOT + 7, 4, 4, (nx, ny) => pickStep(H(['#07070a', '#121318', '#1f2129', '#30333d', '#4a4e5a']), 2.4 - nx * 1.3 - ny * 1.3));
+    f.px(kx, PLATE_BOT + 4, hex('#ff5a3c'));
+    f.light(kx, PLATE_BOT + 4, hex('#ff5a3c'), 0.5);
+    f.glow(kx, PLATE_BOT + 4, 4, hex('#ff5a3c'), 0.2);
+  }
+  grillStatic = f;
+}
+
+function slotAt(px, py) {
+  for (let i = 0; i < S.slots; i++) {
+    const p = slotPos(i, S.slots);
+    if (Math.abs(px - p.x) < 22 && Math.abs(py - p.y) < 14) return i;
+  }
+  return -1;
+}
+
+let spawnAcc = new Map();
+function every(key, rate, dt, fn) {
+  let a = (spawnAcc.get(key) || 0) + rate * dt;
+  while (a >= 1) { fn(); a -= 1; }
+  spawnAcc.set(key, a);
+}
+
+function updateGrill(dt, time) {
+  let heatSum = 0;
+  const hm = heatMult();
+  for (let i = 0; i < S.slots; i++) {
+    const it = grill[i];
+    if (!it) continue;
+    const p = slotPos(i, S.slots);
+    if (it.flipT >= 0) {
+      it.flipT += dt;
+      if (it.flipT >= 0.42) {
+        it.flipT = -1;
+        [it.a, it.b] = [it.b, it.a];
+        // 착지: 치익
+        for (let k = 0; k < 14; k++) {
+          const g = rng.range(0, TAU);
+          gParts.spawn({ kind: K.SPARK, x: p.x + Math.cos(g) * 14, y: p.y + Math.sin(g) * 6, vx: Math.cos(g) * rng.range(40, 110), vy: rng.range(-140, -50), g: 520, life: rng.range(0.25, 0.55), color: 0xfff1b8, color2: 0xff9a3a, floor: p.y + 9 });
+        }
+        for (let k = 0; k < 6; k++) gParts.spawn({ kind: K.VAPOUR, x: p.x + rng.range(-12, 12), y: p.y - 2, vx: rng.range(-8, 8), vy: rng.range(-35, -18), size: rng.range(2.5, 4), life: rng.range(0.7, 1.2), alpha: 0.32 });
+        gLights.add(p.x, p.y, 34, hex('#ffb35a'), 0.6, 0.35, 0.5);
+      }
+      continue;
+    }
+    const isP = it.kind === 'patty';
+    if (isP) it.a = Math.min(1.4, it.a + 0.062 * hm * dt);
+    else it.t = Math.min(1.4, it.t + 0.07 * hm * dt);
+    const cook = isP ? it.a : it.t;
+    heatSum += isP ? 1 : 0.5;
+    // 기름 튐
+    every(`sp${it.id}`, (isP ? 7 : 1.5) * hm * clamp(0.4 + cook), dt, () => {
+      const g = rng.range(Math.PI * 0.9, Math.PI * 2.1);
+      gParts.spawn({ kind: K.SPARK, x: p.x + Math.cos(g) * rng.range(8, 15), y: p.y + Math.sin(g) * 6, vx: Math.cos(g) * rng.range(15, 50), vy: rng.range(-120, -45), g: 520, life: rng.range(0.3, 0.6), color: 0xfff1b8, color2: 0xff9a3a, floor: p.y + 9, tail: 0.025 });
+    });
+    // 김
+    if (cook < 0.5) every(`st${it.id}`, 2.8, dt, () => gParts.spawn({ kind: K.VAPOUR, x: p.x + rng.range(-12, 12), y: p.y - 1, vx: rng.range(-4, 4), vy: rng.range(-32, -18), drag: 0.6, size: rng.range(2, 3.6), life: rng.range(0.9, 1.5), alpha: 0.26 }));
+    // 연기
+    if (cook > 0.52) every(`sm${it.id}`, (cook - 0.45) * 9, dt, () => gParts.spawn({ kind: K.SMOKE, x: p.x + rng.range(-11, 11), y: p.y - 2, vx: rng.range(-5, 5), vy: rng.range(-26, -14), drag: 0.4, size: rng.range(2.4, 4.2), life: rng.range(1.6, 2.6), dark: clamp((cook - 0.68) * 2.6), alpha: 0.3 + clamp(cook - 0.6) * 0.4 }));
+    // 불씨
+    if (cook > 0.86) every(`em${it.id}`, 3, dt, () => gParts.spawn({ kind: K.EMBER, x: p.x + rng.range(-12, 12), y: p.y + rng.range(-3, 4), vx: rng.range(-8, 8), vy: rng.range(-40, -20), life: rng.range(0.6, 1.2) }));
+  }
+  gParts.update(dt); gLights.update(dt);
+  sizzle(heatSum * hm, dt);
+}
+
+function drawGrill(time) {
+  const f = grillScr.f;
+  if (!grillStatic) buildGrillStatic();
+  f.c.set(grillStatic.c); f.l.set(grillStatic.l);
+  // 열기 웅덩이
+  const flick = 0.85 + Math.sin(time * 2.3) * 0.08 + Math.sin(time * 5.1) * 0.05;
+  f.glow(GC, 96, 96, hex('#ff6a1c'), 0.08 * flick * (0.7 + 0.3 * heatMult()), 0.35);
+  for (let i = 0; i < S.slots; i++) {
+    const p = slotPos(i, S.slots);
+    const it = grill[i];
+    if (!it) {
+      // 빈 자리 표시
+      for (let a = 0; a < TAU; a += 0.09) f.dot(p.x + Math.cos(a) * 16, p.y + Math.sin(a) * 7.5, STEEL[5], 0.35);
+      continue;
+    }
+    const cook = it.kind === 'patty' ? it.a : it.t;
+    f.glow(p.x, p.y + 2, 26, hex('#ff7a2a'), 0.16 + 0.08 * Math.sin(time * 6 + it.id), 0.45);
+    // 기름 그림자
+    f.ellipse(p.x + 1, p.y + 4, 17, 6, (nx, ny, x, y) => mix(STEEL[0], 0x1e1208, 0.4), 0.7);
+    if (it.kind === 'patty') {
+      if (it.flipT >= 0) {
+        const ph = it.flipT / 0.42;
+        const lift = Math.sin(ph * Math.PI) * 18;
+        const sq = Math.abs(Math.cos(ph * Math.PI));
+        drawPattyTop(f, it, p.x, p.y - lift, Math.max(0.12, sq), ph);
+      } else drawPattyTop(f, it, p.x, p.y, 1);
+    } else drawBunTop(f, it, p.x, p.y);
+    if (cook > 0.86) f.glow(p.x, p.y, 18, hex('#ff3a10'), 0.12 + 0.08 * Math.sin(time * 9 + it.id));
+  }
+  gParts.draw(f);
+  gLights.draw(f);
+  grillScr.present(null);
+}
+
+// 그릴 위 컨트롤 (HTML 오버레이)
+function renderSlotUi() {
+  const ui = $('#slotUi');
+  ui.innerHTML = '';
+  for (let i = 0; i < S.slots; i++) {
+    const it = grill[i];
+    if (!it) continue;
+    const p = slotPos(i, S.slots);
+    const isP = it.kind === 'patty';
+    const head = document.createElement('div');
+    head.className = 'slot head';
+    head.style.left = `${(p.x / GW) * 100}%`;
+    head.style.top = `${((p.y - 11) / GH) * 100}%`;
+    head.dataset.i = i;
+    head.innerHTML = `<div class="lbl" data-lbl></div>${S.thermo ? `<div class="gauge ${isP ? '' : 'bun'}"><i data-m></i>${isP ? '<i class="under" data-u></i>' : ''}</div>` : ''}`;
+    const el = document.createElement('div');
+    el.className = 'slot foot';
+    el.style.left = `${(p.x / GW) * 100}%`;
+    el.style.top = `${((p.y + 11) / GH) * 100}%`;
+    el.dataset.i = i;
+    el.innerHTML = `<div class="ctl">
+        ${isP ? '<button data-act="flip">뒤집기</button>' : ''}
+        <button class="up" data-act="up">올리기</button>
+        <button data-act="trash" title="버리기">✕</button>
+      </div>`;
+    ui.appendChild(head);
+    ui.appendChild(el);
+  }
+  refreshSlotUi();
+}
+function refreshSlotUi() {
+  document.querySelectorAll('#slotUi .slot.head').forEach((el) => {
+    const it = grill[+el.dataset.i];
+    if (!it) return;
+    const isP = it.kind === 'patty';
+    const lbl = el.querySelector('[data-lbl]');
+    if (isP) {
+      const v = (it.a + it.b) / 2;
+      if (S.thermo) {
+        lbl.textContent = `${INGS[it.k].name.replace(' 패티', '')} · ${DONE[doneCat(v)]} ${Math.round(v * 100)}`;
+        el.querySelector('[data-m]').style.left = `${clamp(v) * 100}%`;
+        el.querySelector('[data-u]').style.left = `${clamp(it.a) * 100}%`;
+      } else lbl.textContent = INGS[it.k].name.replace(' 패티', '');
+    } else {
+      if (S.thermo) {
+        lbl.textContent = `${INGS[it.k].name} · ${TOAST[toastCat(it.t)]}`;
+        el.querySelector('[data-m]').style.left = `${clamp(it.t) * 100}%`;
+      } else lbl.textContent = INGS[it.k].name;
+    }
+  });
+}
+
+$('#slotUi').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const i = +b.closest('.slot').dataset.i;
+  slotAction(i, b.dataset.act);
+});
+$('#grill').addEventListener('click', (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  const i = slotAt(((e.clientX - r.left) / r.width) * GW, ((e.clientY - r.top) / r.height) * GH);
+  if (i >= 0 && grill[i] && grill[i].kind === 'patty') slotAction(i, 'flip');
+});
+
+function slotAction(i, act) {
+  const it = grill[i];
+  if (!it) return;
+  audioUnlock();
+  if (act === 'flip') {
+    if (it.flipT >= 0) return;
+    it.flipT = 0;
+    sfx.flip();
+  } else if (act === 'up') {
+    if (it.flipT >= 0) return;
+    const ok = it.kind === 'patty' ? addToBoard({ k: it.k, a: it.a, b: it.b }) : addBun(it.k, it.t);
+    if (!ok) return;
+    const p = slotPos(i, S.slots);
+    for (let k = 0; k < 5; k++) gParts.spawn({ kind: K.VAPOUR, x: p.x + rng.range(-10, 10), y: p.y - 2, vy: rng.range(-40, -20), size: rng.range(2, 3.5), life: 0.8, alpha: 0.3 });
+    grill[i] = null;
+    renderSlotUi();
+  } else if (act === 'trash') {
+    grill[i] = null;
+    sfx.trash();
+    renderSlotUi();
+  }
+}
+
+function putOnGrill(k) {
+  const i = grill.slice(0, S.slots).findIndex((x) => !x);
+  if (i < 0) { toast('그릴이 꽉 찼어요. 상점에서 그릴을 확장할 수 있어요.'); sfx.error(); return; }
+  const kind = INGS[k].kind;
+  grill[i] = { id: uid++, k, kind, a: 0, b: 0, t: 0, flipT: -1, seed: rng.int(1, 9999) };
+  sfx.place();
+  const p = slotPos(i, S.slots);
+  for (let n = 0; n < 10; n++) {
+    const g = rng.range(Math.PI, TAU);
+    gParts.spawn({ kind: K.SPARK, x: p.x + Math.cos(g) * 12, y: p.y + Math.sin(g) * 5, vx: Math.cos(g) * rng.range(20, 70), vy: rng.range(-130, -50), g: 520, life: rng.range(0.25, 0.5), color: 0xfff1b8, color2: 0xff9a3a, floor: p.y + 9 });
+  }
+  gLights.add(p.x, p.y, 30, hex('#ffb35a'), 0.5, 0.4, 0.5);
+  renderSlotUi();
+  if (S.tutorial && kind === 'patty') toast('패티는 아랫면만 익어요. 적당히 익으면 뒤집어 주세요!', 3200);
+}
+
+// ───────── 조립대 ─────────
+const BW = 96, BH = 136, PLATE_Y = 118, BC = 48;
+const boardScr = new Screen($('#board'), BW, BH);
+const bParts = new Particles(rng);
+let boardCam = 0;
+const PLATE = H(['#6f7582', '#9ea5b2', '#c9ced6', '#e6e9ee', '#f7f8fa', '#ffffff']);
+
+function drawPlate(f, cx, cy, rx) {
+  // 그림자
+  for (let y = 0; y < 4; y++) for (let x = -rx + 2; x <= rx - 2; x++) if (Math.abs(x) < (rx - 2) * Math.sqrt(1 - (y / 4) ** 2)) f.blend(cx + x, cy + 6 + y, 0x000000, 0.25);
+  f.ellipse(cx, cy + 2, rx, 6, (nx, ny) => pickStep(PLATE, 3.2 - nx * 0.8 - ny * 1.8));
+  f.ellipse(cx, cy + 1, rx - 1, 4.6, (nx, ny) => pickStep(PLATE, 4.2 - nx * 0.6 - ny * 0.6));
+  f.ellipse(cx, cy + 1.5, rx * 0.62, 3, (nx, ny) => pickStep(PLATE, 3 + ny * 1.2 - nx * 0.4));
+  for (let x = -rx + 4; x < -rx + 14; x++) f.dot(cx + x, cy - 2, 0xffffff, 0.8);
+}
+
+function boardStack() {
+  const L = [...board.layers];
+  return L;
+}
+
+function addBun(k, t) {
+  if (!board.layers.length) {
+    board.layers.push({ k, r: 'bot', t, seed: rng.int(1, 9999), at: performance.now() / 1000 });
+    board.lid = { k, t, seed: rng.int(1, 9999) };
+    sfx.stack(0);
+    afterBoardChange();
+    return true;
+  }
+  if (board.layers.length >= MAX_LAYERS - 1) { toast('더 이상 쌓을 수 없어요! (최대 30층)'); sfx.error(); return false; }
+  board.layers.push({ k, r: 'mid', t, seed: rng.int(1, 9999), at: performance.now() / 1000 });
+  toast('중간 빵으로 넣었어요');
+  sfx.stack(board.layers.length);
+  afterBoardChange();
+  return true;
+}
+function addToBoard(L) {
+  if (!board.layers.length) { toast('먼저 빵을 깔아야 해요! 메뉴에서 빵을 골라주세요.'); sfx.error(); return false; }
+  if (board.layers.length >= MAX_LAYERS - 1) { toast('더 이상 쌓을 수 없어요! (최대 30층)'); sfx.error(); return false; }
+  board.layers.push({ ...L, seed: rng.int(1, 9999), at: performance.now() / 1000 });
+  sfx.stack(board.layers.length);
+  afterBoardChange();
+  return true;
+}
+function afterBoardChange() {
+  const n = board.layers.length + (board.lid ? 1 : 0);
+  $('#layerCount').textContent = `${n} / ${MAX_LAYERS}층`;
+  const lid = $('#lidInfo');
+  if (!board.layers.length) {
+    lid.innerHTML = '① 메뉴에서 <b>빵</b>을 그릴에 굽거나 그대로 깔아요';
+  } else if (board.layers.length === 1) {
+    lid.innerHTML = `② 패티와 토핑을 쌓아요 · 뚜껑: <b>${INGS[board.lid.k].name} (${TOAST[toastCat(board.lid.t)]})</b>`;
+  } else {
+    lid.innerHTML = `뚜껑: <b>${INGS[board.lid.k].name} (${TOAST[toastCat(board.lid.t)]})</b>`;
+  }
+  $('#serveBtn').disabled = !board.layers.length;
+  $('#popBtn').disabled = !board.layers.length;
+  $('#clearBtn').disabled = !board.layers.length;
+}
+
+function drawBoard(time) {
+  const f = boardScr.f;
+  f.clear();
+  const now = performance.now() / 1000;
+  const total = stackHeight(board.layers) + (board.lid ? 12 : 0);
+  const want = Math.max(0, total - (PLATE_Y - 22));
+  boardCam = lerp(boardCam, want, 0.12);
+  f.oy = Math.round(boardCam);
+  drawPlate(f, BC, PLATE_Y, 40);
+  // 쌓기 (떨어지는 애니메이션)
+  let y = PLATE_Y;
+  board.layers.forEach((L, i) => {
+    const age = now - L.at;
+    let off = 0;
+    if (age < 0.34) off = -(1 - ease.outBack(clamp(age / 0.34))) * 46;
+    if (!L.landed && age >= 0.2) {
+      L.landed = true;
+      const col = INGS[L.k].kind === 'patty' ? pattyRamp(L.k, (L.a + L.b) / 2)[2] : INGS[L.k].kind === 'bun' ? crumbRamp(L.t)[2] : 0xd9b98a;
+      for (let k = 0; k < 6; k++) bParts.spawn({ kind: K.CRUMB, x: BC + rng.range(-22, 22), y: y - 2, vx: rng.range(-40, 40), vy: rng.range(-70, -20), g: 400, life: rng.range(0.4, 0.8), color: col, floor: PLATE_Y + 2 });
+    }
+    const h = drawLayer(f, L, BC, Math.round(y + off), 44, time);
+    // 뜨거운 패티에서 김
+    if (INGS[L.k].kind === 'patty' && (L.a + L.b) / 2 > 0.15 && age < 8 && age > 0.3 && rng.chance(0.05)) {
+      bParts.spawn({ kind: K.VAPOUR, x: BC + rng.range(-18, 18), y: y - h, vy: rng.range(-22, -12), size: rng.range(2, 3), life: 1.1, alpha: 0.2 * (1 - age / 8) });
+    }
+    y -= h;
+  });
+  // 뚜껑 미리보기 (반투명 고스트)
+  if (board.lid && board.layers.length) {
+    for (let x = -20; x <= 20; x += 2) f.dot(BC + x, y - 14 - Math.round(Math.sqrt(Math.max(0, 1 - (x / 21) ** 2)) * 8), 0xffffff, 0.35);
+  }
+  bParts.update(1 / 60);
+  bParts.draw(f);
+  f.oy = 0;
+  boardScr.present(null);
+}
+
+$('#popBtn').onclick = () => {
+  if (!board.layers.length) return;
+  board.layers.pop();
+  if (!board.layers.length) board.lid = null;
+  sfx.squish();
+  afterBoardChange();
+};
+$('#clearBtn').onclick = () => {
+  if (!board.layers.length) return;
+  board.layers = []; board.lid = null;
+  sfx.trash();
+  afterBoardChange();
+};
+$('#serveBtn').onclick = () => serve();
+
+// ───────── 완성 & 판정 ─────────
+function serve() {
+  if (!board.layers.length) return;
+  audioUnlock();
+  const stack = [...board.layers.map(({ at, landed, ...l }) => l), { k: board.lid.k, r: 'top', t: board.lid.t, seed: board.lid.seed }];
+  const { entry, b } = classify(stack);
+  const { price, notes } = salePrice(entry, b);
+  let isNew = false, bonus = 0;
+  if (entry) {
+    const rec = S.found[entry.id];
+    if (!rec) {
+      isNew = true;
+      bonus = price;
+      S.found[entry.id] = { n: 1, best: price, at: Date.now(), stack };
+      S.unseen++;
+    } else {
+      rec.n++;
+      if (price > rec.best) { rec.best = price; rec.stack = stack; }
+    }
+  }
+  S.coins += price + bonus;
+  S.earned += price + bonus;
+  S.served++;
+  S.tutorial = false;
+  save();
+  board.layers = []; board.lid = null;
+  afterBoardChange();
+  showResult(stack, entry, price, bonus, notes, isNew);
+  updateHud();
+}
+
+// ───────── 결과 연출 ─────────
+let res = null;
+const RW = 124;
+function showResult(stack, entry, price, bonus, notes, isNew) {
+  const g = entry ? entry.g : 0;
+  const gc = entry ? GRADES[g].color : '#8c735e';
+  const hgt = stackHeight(stack);
+  const RH = Math.max(108, hgt + 44);
+  res = { scr: new Screen($('#resultCanvas'), RW, RH), RH, stack, g, entry, t: 0, parts: new Particles(new Rng(7)), lights: new Lights(), gc: hex(gc), isNew };
+  const m = $('#resultModal');
+  m.style.setProperty('--gc', gc);
+  m.querySelector('.result').style.setProperty('--gc', gc);
+  $('#resNew').hidden = !isNew;
+  $('#resGrade').textContent = entry ? `${GRADES[g].name} 등급` : '미분류';
+  $('#resGrade').style.setProperty('--gc', gc);
+  $('#resName').textContent = entry ? entry.name : '이름 없는 샌드위치';
+  $('#resNo').textContent = entry ? `도감 No.${String(entry.no).padStart(3, '0')}` : '도감에 없는 조합이에요. 패티를 넣어 보세요!';
+  $('#resDesc').textContent = entry ? entry.d : '버거라고 부르기엔 뭔가 부족하다.';
+  $('#resNotes').innerHTML = notes.map((n) => `<li>${n}</li>`).join('');
+  $('#resPrice').innerHTML = `+${fmt(price + bonus)}${bonus ? ` <small>(첫 발견 보너스 +${fmt(bonus)})</small>` : ''}`;
+  m.querySelector('.result-stage').dataset.g = g;
+  m.hidden = false;
+  sfx.reveal(g, isNew);
+  setTimeout(() => sfx.coin(), 650);
+  // 버스트
+  const cy = RH - 22 - hgt / 2;
+  const P = res.parts;
+  const n = 14 + g * 10;
+  for (let i = 0; i < n; i++) {
+    const a = rng.range(0, TAU), sp = rng.range(40, 120 + g * 20);
+    P.spawn({ kind: K.STAR, x: RW / 2 + Math.cos(a) * 6, y: cy + Math.sin(a) * 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 3, life: rng.range(0.6, 1.3), size: rng.int(1, 3), color: i % 3 ? res.gc : 0xffffff, delay: 0.08 + rng.range(0, 0.1) });
+  }
+  P.spawn({ kind: K.RING, x: RW / 2, y: cy, r0: 4, r1: 90, life: 0.7, color: res.gc, delay: 0.08 });
+  res.lights.add(RW / 2, cy, 90, res.gc, 1.0, 0.9);
+  res.lights.add(RW / 2, cy, 40, 0xffffff, 1.2, 0.3);
+  if (g >= 3) {
+    const cols = [0xff5a3c, 0xffc23d, 0x6fd36a, 0x4d9dff, 0xb06bff, 0xff6fb5];
+    for (let i = 0; i < 40 + g * 15; i++) P.spawn({ kind: K.CONFETTI, x: rng.range(0, RW), y: rng.range(-30, -2), vx: rng.range(-20, 20), vy: rng.range(20, 60), g: 30, drag: 0.6, life: rng.range(2.5, 4), color: rng.pick(cols), spin: rng.range(4, 10), delay: rng.range(0.1, 1.2) });
+  }
+}
+function drawResult(dt) {
+  if (!res) return;
+  res.t += dt;
+  const { scr, RH, t, g } = res;
+  const f = scr.f;
+  f.clear();
+  const hgt = stackHeight(res.stack);
+  const cy = RH - 22 - hgt / 2;
+  // 빛줄기
+  const k = clamp(t / 0.4) * (0.55 + g * 0.08);
+  let rc = res.gc;
+  if (g === 5) rc = mix(hex('#ff4f7b'), hex('#ffd25e'), 0.5 + 0.5 * Math.sin(t * 2));
+  f.glow(RW / 2, cy, 60, rc, 0.3 * k);
+  // 접시와 버거
+  const drop = t < 0.45 ? -(1 - ease.outBack(clamp(t / 0.45))) * 60 : 0;
+  const bob = t > 0.45 ? Math.round(Math.sin(t * 2.2) * 1) : 0;
+  drawPlate(f, RW / 2, RH - 18, 40);
+  drawBurger(f, res.stack, RW / 2, RH - 18 + Math.round(drop) + bob, 44, t);
+  // 히어로 프레임 섬광
+  if (t > 0.42 && t < 0.56) flare(f, RW / 2, cy, 26 + g * 4, 1 - (t - 0.42) / 0.14, rc);
+  // 지속 반짝임
+  if (t > 0.6 && rng.chance(0.08 + g * 0.04)) {
+    res.parts.spawn({ kind: K.STAR, x: RW / 2 + rng.range(-30, 30), y: cy + rng.range(-hgt / 2 - 8, hgt / 2), life: rng.range(0.5, 0.9), size: rng.int(1, 2 + Math.floor(g / 2)), color: rc });
+  }
+  if (g >= 4 && rng.chance(0.3)) res.parts.spawn({ kind: K.MOTE, x: rng.range(10, RW - 10), y: RH - 10, vy: rng.range(-30, -14), life: rng.range(1.5, 3), color: rng.chance(0.5) ? 0xffe08a : rc });
+  res.parts.update(dt); res.lights.update(dt);
+  res.parts.draw(f); res.lights.draw(f);
+  scr.present(null);
+}
+$('#resClose').onclick = () => { $('#resultModal').hidden = true; res = null; };
+
+// ───────── 재료 메뉴 ─────────
+let pantryCat = 'bun';
+const iconCache = {};
+function ingIcon(k) {
+  if (!iconCache[k]) iconCache[k] = ingredientIcon(k);
+  const c = document.createElement('canvas');
+  c.className = 'pix';
+  c.width = iconCache[k].width; c.height = iconCache[k].height;
+  c.getContext('2d').drawImage(iconCache[k], 0, 0);
+  return c;
+}
+function renderPantry() {
+  const el = $('#pantry');
+  el.innerHTML = '';
+  const keys = ING_KEYS.filter((k) => INGS[k].kind === pantryCat && S.unlocked[k]);
+  for (const k of keys) {
+    const ing = INGS[k];
+    const card = document.createElement('div');
+    card.className = 'ing';
+    const art = document.createElement('div');
+    art.className = 'art';
+    art.appendChild(ingIcon(k));
+    card.appendChild(art);
+    const nm = document.createElement('div');
+    nm.className = 'nm'; nm.textContent = ing.name;
+    card.appendChild(nm);
+    if (ing.kind === 'bun' || ing.kind === 'patty') {
+      const acts = document.createElement('div');
+      acts.className = 'acts';
+      acts.innerHTML = `<button class="hot" data-a="grill">🔥 굽기</button><button data-a="raw">${ing.kind === 'bun' ? '그대로' : '생으로'}</button>`;
+      acts.onclick = (e) => {
+        const a = e.target.closest('button')?.dataset.a;
+        if (!a) return;
+        audioUnlock();
+        if (a === 'grill') putOnGrill(k);
+        else if (ing.kind === 'bun') addBun(k, 0.03);
+        else addToBoard({ k, a: 0, b: 0 });
+      };
+      card.appendChild(acts);
+    } else {
+      card.classList.add('tap');
+      const add = document.createElement('div');
+      add.className = 'add'; add.textContent = '눌러서 올리기';
+      card.appendChild(add);
+      card.onclick = () => { audioUnlock(); addToBoard({ k }); };
+    }
+    el.appendChild(card);
+  }
+  const locked = ING_KEYS.filter((k) => INGS[k].kind === pantryCat && !S.unlocked[k]).length;
+  if (locked) {
+    const more = document.createElement('div');
+    more.className = 'ing more';
+    more.innerHTML = `🔒 ${locked}개 더<br>상점에서 해금`;
+    more.onclick = () => switchView('shop');
+    el.appendChild(more);
+  }
+}
+$('#pantryTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  pantryCat = b.dataset.cat;
+  document.querySelectorAll('#pantryTabs button').forEach((x) => x.classList.toggle('on', x === b));
+  renderPantry();
+});
+
+// ───────── 상점 ─────────
+function upgradeInfo(key) {
+  const u = UPGRADES[key];
+  if (key === 'slots') { const lv = S.slots - u.start; return { lv, max: u.levels.length, cost: u.levels[lv], label: `${S.slots}칸` }; }
+  if (key === 'heat') { const lv = S.heat; return { lv, max: u.levels.length, cost: u.levels[lv], label: `×${u.mult[lv]}` }; }
+  return { lv: S.thermo ? 1 : 0, max: 1, cost: u.levels[0], label: S.thermo ? '설치됨' : '없음' };
+}
+const UP_ICON = { slots: '🍳', heat: '🔥', thermo: '🌡️' };
+function renderShop() {
+  const ug = $('#upgrades');
+  ug.innerHTML = '';
+  for (const key of Object.keys(UPGRADES)) {
+    const u = UPGRADES[key], info = upgradeInfo(key);
+    const maxed = info.lv >= info.max;
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<div class="art">${UP_ICON[key]}</div><div class="meta"><h4>${u.name}<span class="lv">${info.label}</span></h4><p>${u.desc}</p>
+      ${maxed ? '<span class="owned">최대 단계</span>' : `<button class="buy ${S.coins < info.cost ? 'no' : ''}"><span class="coin-ico"></span>${fmt(info.cost)}</button>`}</div>`;
+    const btn = card.querySelector('.buy');
+    if (btn) btn.onclick = () => buyUpgrade(key);
+    ug.appendChild(card);
+  }
+  const si = $('#shopItems');
+  si.innerHTML = '';
+  const keys = ING_KEYS.filter((k) => !STARTER.includes(k)).sort((a, b) => INGS[a].cost - INGS[b].cost);
+  for (const k of keys) {
+    const ing = INGS[k], owned = !!S.unlocked[k];
+    const card = document.createElement('div');
+    card.className = `card ${owned ? '' : 'locked'}`;
+    const art = document.createElement('div');
+    art.className = 'art';
+    art.appendChild(ingIcon(k));
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const kindName = { bun: '빵', patty: '패티', top: '토핑', sauce: '소스' }[ing.kind];
+    meta.innerHTML = `<h4>${ing.name}<span class="lv">${kindName}</span></h4><p>${ing.desc}</p>
+      ${owned ? '<span class="owned">✓ 해금됨</span>' : `<button class="buy ${S.coins < ing.cost ? 'no' : ''}"><span class="coin-ico"></span>${fmt(ing.cost)}</button>`}`;
+    card.append(art, meta);
+    const btn = meta.querySelector('.buy');
+    if (btn) btn.onclick = () => buyIng(k);
+    si.appendChild(card);
+  }
+}
+function spend(cost) {
+  if (S.coins < cost) { toast(`코인이 ${fmt(cost - S.coins)} 부족해요`); sfx.error(); return false; }
+  S.coins -= cost;
+  sfx.buy();
+  return true;
+}
+function buyIng(k) {
+  audioUnlock();
+  if (!spend(INGS[k].cost)) return;
+  S.unlocked[k] = 1;
+  save();
+  toast(`${INGS[k].name} 해금! 재료 메뉴에서 쓸 수 있어요`);
+  renderShop(); renderPantry(); updateHud();
+}
+function buyUpgrade(key) {
+  audioUnlock();
+  const info = upgradeInfo(key);
+  if (info.lv >= info.max || !spend(info.cost)) return;
+  if (key === 'slots') { S.slots++; grillStatic = null; }
+  if (key === 'heat') S.heat++;
+  if (key === 'thermo') S.thermo = true;
+  save();
+  toast(`${UPGRADES[key].name} 완료!`);
+  renderShop(); renderSlotUi(); updateHud();
+}
+
+// ───────── 도감 ─────────
+let bookGrade = -1, bookQuery = '', onlyFound = false;
+const bookIcons = new Map();
+let io = null;
+function hintAvailable(e) { return e.g <= 2 || S.hints[e.id]; }
+function hintCost(e) { return Math.round(e.price * 0.6); }
+
+function renderBookHead() {
+  const total = CATALOG.length;
+  const found = Object.keys(S.found).filter((id) => BY_ID[id]).length;
+  $('#bookBar').style.width = `${(found / total) * 100}%`;
+  $('#bookSummary').textContent = `${found} / ${total}종 발견 · 지금까지 ${fmt(S.served)}개를 만들어 ${fmt(S.earned)}코인을 벌었어요`;
+  const chips = $('#gradeChips');
+  chips.innerHTML = '';
+  const mk = (g, label, have, all) => {
+    const c = document.createElement('button');
+    c.className = `chip ${bookGrade === g ? 'on' : ''}`;
+    if (g >= 0) c.style.setProperty('--gc', GRADES[g].color);
+    c.innerHTML = `${g >= 0 ? '<i></i>' : ''}${label} <small>${have}/${all}</small>`;
+    c.onclick = () => { bookGrade = g; renderBook(); };
+    chips.appendChild(c);
+  };
+  mk(-1, '전체', found, total);
+  GRADES.forEach((gr, g) => {
+    const all = CATALOG.filter((e) => e.g === g);
+    mk(g, gr.name, all.filter((e) => S.found[e.id]).length, all.length);
+  });
+}
+function renderBook() {
+  renderBookHead();
+  const grid = $('#bookGrid');
+  grid.innerHTML = '';
+  if (io) io.disconnect();
+  io = new IntersectionObserver((ents) => {
+    for (const en of ents) {
+      if (!en.isIntersecting) continue;
+      const el = en.target;
+      io.unobserve(el);
+      const e = BY_ID[el.dataset.id];
+      el.querySelector('.art').appendChild(bookIcon(e));
+    }
+  }, { rootMargin: '200px' });
+  const q = bookQuery.trim();
+  for (const e of CATALOG) {
+    const have = !!S.found[e.id];
+    if (bookGrade >= 0 && e.g !== bookGrade) continue;
+    if (onlyFound && !have) continue;
+    if (q && !(have && e.name.includes(q))) continue;
+    const el = document.createElement('div');
+    el.className = `bk ${have ? '' : 'unk'}`;
+    el.style.setProperty('--gc', GRADES[e.g].color);
+    el.dataset.id = e.id;
+    el.innerHTML = `<div class="art"></div><div class="no">No.${String(e.no).padStart(3, '0')}</div><div class="nm">${have ? e.name : '???'}</div><div class="gd">${GRADES[e.g].name}</div>`;
+    el.onclick = () => openDetail(e);
+    grid.appendChild(el);
+    io.observe(el);
+  }
+  if (!grid.children.length) grid.innerHTML = '<p style="color:var(--dim)">조건에 맞는 버거가 없어요.</p>';
+}
+function bookIcon(e) {
+  const have = !!S.found[e.id];
+  const key = `${e.id}|${have}`;
+  if (!bookIcons.has(key)) bookIcons.set(key, burgerCanvas(have && S.found[e.id].stack ? S.found[e.id].stack : e.rec(), 42, 44, !have));
+  const src = bookIcons.get(key);
+  const c = document.createElement('canvas');
+  c.className = 'pix';
+  c.width = src.width; c.height = src.height;
+  c.getContext('2d').drawImage(src, 0, 0);
+  return c;
+}
+function openDetail(e) {
+  const have = S.found[e.id];
+  const m = $('#detailModal');
+  m.querySelector('.detail').style.setProperty('--gc', GRADES[e.g].color);
+  const src = burgerCanvas(have && have.stack ? have.stack : e.rec(), 64, 64, !have, 46);
+  const cv = $('#detailCanvas');
+  cv.width = src.width; cv.height = src.height;
+  cv.getContext('2d').drawImage(src, 0, 0);
+  const info = $('#detailInfo');
+  const gchip = `<span class="grade-chip" style="--gc:${GRADES[e.g].color}">${GRADES[e.g].name}</span>`;
+  let html = `<div class="row2">${gchip}<span class="kv">No.${String(e.no).padStart(3, '0')}</span></div>`;
+  if (have) {
+    html += `<h3>${e.name}</h3><p class="res-desc">${e.d}</p>
+      <div class="kv">기본 가격 <b>${fmt(e.price)}</b> 코인 · 최고 판매가 <b>${fmt(have.best)}</b></div>
+      <div class="kv">만든 횟수 <b>${have.n}</b>번 · 처음 발견 <b>${new Date(have.at).toLocaleDateString('ko-KR')}</b></div>
+      <div class="hintbox"><b>레시피</b>${e.hint}</div>`;
+  } else {
+    html += `<h3>???</h3><div class="kv">기본 가격 <b>${fmt(e.price)}</b> 코인</div>`;
+    if (hintAvailable(e)) html += `<div class="hintbox"><b>힌트</b>${e.hint}</div>`;
+    else html += `<div class="hintbox"><b>잠긴 힌트</b>${GRADES[e.g].name} 등급 버거의 레시피는 비밀이에요.<br><br><button class="buy ${S.coins < hintCost(e) ? 'no' : ''}" id="buyHint" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;font-weight:800;background:linear-gradient(180deg,#ffd25e,#ff9f1c);color:#2a1406"><span class="coin-ico"></span>${fmt(hintCost(e))} 힌트 보기</button></div>`;
+  }
+  info.innerHTML = html;
+  const hb = $('#buyHint');
+  if (hb) hb.onclick = () => { audioUnlock(); if (!spend(hintCost(e))) return; S.hints[e.id] = 1; save(); updateHud(); openDetail(e); };
+  m.hidden = false;
+}
+$('#detailClose').onclick = () => { $('#detailModal').hidden = true; };
+$('#detailModal').addEventListener('click', (e) => { if (e.target.id === 'detailModal') $('#detailModal').hidden = true; });
+$('#bookSearch').addEventListener('input', (e) => { bookQuery = e.target.value; renderBook(); });
+$('#onlyFound').addEventListener('change', (e) => { onlyFound = e.target.checked; renderBook(); });
+
+// ───────── 뷰 전환 / HUD ─────────
+let view = 'kitchen';
+function switchView(v) {
+  view = v;
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === v));
+  document.querySelectorAll('.view').forEach((s) => s.classList.toggle('active', s.id === `view-${v}`));
+  if (v === 'shop') renderShop();
+  if (v === 'book') { S.unseen = 0; save(); renderBook(); }
+  if (v === 'kitchen') renderPantry();
+  updateHud();
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { audioUnlock(); sfx.tap(); switchView(t.dataset.view); }));
+
+let shownCoins = S.coins;
+function updateHud() {
+  const pill = $('.pill.coin');
+  if (S.coins > shownCoins) { pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump'); }
+  shownCoins = S.coins;
+  $('#coins').textContent = fmt(S.coins);
+  $('#found').textContent = Object.keys(S.found).filter((id) => BY_ID[id]).length;
+  $('#total').textContent = CATALOG.length;
+  const bb = $('#bookBadge');
+  bb.hidden = !S.unseen; bb.textContent = S.unseen;
+}
+
+$('#soundBtn').onclick = () => {
+  S.sound = !S.sound;
+  setEnabled(S.sound);
+  $('#soundBtn').textContent = S.sound ? '🔊' : '🔇';
+  if (S.sound) { audioUnlock(); sfx.tap(); }
+  save();
+};
+setEnabled(S.sound);
+$('#soundBtn').textContent = S.sound ? '🔊' : '🔇';
+
+// 로고 (작은 버거)
+(function logo() {
+  const src = burgerCanvas(recipe('lettuce beef:m cheddar tomato'), 36, 36, false, 30);
+  const c = $('#logo');
+  c.width = src.width; c.height = src.height;
+  c.getContext('2d').drawImage(src, 0, 0);
+})();
+
+// ───────── 루프 ─────────
+let last = performance.now(), time = 0, uiTick = 0;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now; time += dt;
+  updateGrill(dt, time);
+  if (view === 'kitchen') {
+    drawGrill(time);
+    drawBoard(time);
+    uiTick += dt;
+    if (uiTick > 0.1) { uiTick = 0; refreshSlotUi(); }
+  }
+  drawResult(dt);
+  requestAnimationFrame(loop);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { $('#detailModal').hidden = true; if (!$('#resultModal').hidden) $('#resClose').click(); }
+});
+
+renderPantry();
+renderSlotUi();
+afterBoardChange();
+updateHud();
+if (S.tutorial) setTimeout(() => toast('어서 오세요! 빵을 굽고, 패티를 굽고, 쌓아서 버거를 완성해 보세요 🍔', 4200), 400);
+requestAnimationFrame(loop);
+
+// 디버그용 (콘솔에서 확인)
+window.__burger = { S, CATALOG, classify };
