@@ -23,6 +23,20 @@ try {
   const raw = localStorage.getItem(SAVE_KEY);
   if (raw) S = Object.assign(defaultState(), JSON.parse(raw));
 } catch (e) { /* 저장소 없음 */ }
+// 예전 도감 번호 체계로 저장된 기록을 새 도감으로 옮긴다
+(function migrate() {
+  for (const id of Object.keys(S.found)) {
+    if (BY_ID[id]) continue;
+    const r = S.found[id];
+    delete S.found[id];
+    const e = r.stack ? classify(r.stack).entry : null;
+    if (!e) continue;
+    const cur = S.found[e.id];
+    if (!cur) S.found[e.id] = r;
+    else { cur.n += r.n; if (r.best > cur.best) { cur.best = r.best; cur.stack = r.stack; } }
+  }
+  for (const id of Object.keys(S.hints)) if (!BY_ID[id]) delete S.hints[id];
+})();
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* 무시 */ } }
 
 const heatMult = () => UPGRADES.heat.mult[S.heat];
@@ -498,7 +512,7 @@ function showResult(stack, entry, price, bonus, notes, isNew) {
   $('#resGrade').className = `grade f-gs${g}`;
   $('#resGrade').style.setProperty('--gc', gc);
   $('#resName').textContent = entry ? entry.name : '이름 없는 샌드위치';
-  $('#resNo').textContent = entry ? `도감 No.${String(entry.no).padStart(3, '0')}` : '도감에 없는 조합이에요. 패티를 넣어 보세요!';
+  $('#resNo').textContent = entry ? `도감 ${noStr(entry)}` : '도감에 없는 조합이에요. 패티를 넣어 보세요!';
   $('#resDesc').textContent = entry ? entry.d : '버거라고 부르기엔 뭔가 부족하다.';
   $('#resNotes').innerHTML = notes.map((n) => `<li>${n}</li>`).join('');
   $('#resPrice').textContent = `+${fmt(price + bonus)}`;
@@ -703,7 +717,9 @@ function buyUpgrade(key) {
 }
 
 // ───────── 도감 ─────────
-let bookGrade = -1, bookQuery = '', onlyFound = false;
+let bookGrade = -1, bookQuery = '', onlyFound = false, bookPat = '', bookBun = '', bookPage = 0;
+const PAGE = 60;
+const noStr = (e) => `No.${String(e.no).padStart(5, '0')}`;
 const bookIcons = new Map();
 let io = null;
 function hintAvailable(e) { return e.g <= 2 || S.hints[e.id]; }
@@ -714,7 +730,7 @@ function renderBookHead() {
   const found = Object.keys(S.found).filter((id) => BY_ID[id]).length;
   $('#bookBar').style.width = `${(found / total) * 100}%`;
   $('#bookSummary').textContent = `지금까지 ${fmt(S.served)}개를 만들어 ${fmt(S.earned)}코인을 벌었어요`;
-  $('#bookPct').textContent = `${found} / ${total}종 · ${((found / total) * 100).toFixed(1)}%`;
+  $('#bookPct').textContent = `${fmt(found)} / ${fmt(total)}종 · ${((found / total) * 100).toFixed(1)}%`;
   const chips = $('#gradeChips');
   chips.innerHTML = '';
   const mk = (g, label, have, all) => {
@@ -723,7 +739,7 @@ function renderBookHead() {
     if (bookGrade === g && g < 0) c.style.color = '#2a1406';
     if (g >= 0) c.style.setProperty('--gc', GRADES[g].color);
     c.innerHTML = `${g >= 0 ? '<i></i>' : ''}${label} <small>${have}/${all}</small>`;
-    c.onclick = () => { bookGrade = g; renderBook(); };
+    c.onclick = () => { bookGrade = g; bookPage = 0; renderBook(); };
     chips.appendChild(c);
   };
   mk(-1, '전체', found, total);
@@ -747,22 +763,54 @@ function renderBook() {
     }
   }, { rootMargin: '200px' });
   const q = bookQuery.trim();
-  for (const e of CATALOG) {
+  const list = CATALOG.filter((e) => {
     const have = !!S.found[e.id];
-    if (bookGrade >= 0 && e.g !== bookGrade) continue;
-    if (onlyFound && !have) continue;
-    if (q && !(have && e.name.includes(q))) continue;
+    if (bookGrade >= 0 && e.g !== bookGrade) return false;
+    if (onlyFound && !have) return false;
+    if (bookPat === 'special' ? e.type !== 'special' : bookPat === 'none' ? e.type !== 'sand' : bookPat && e.pat !== bookPat) return false;
+    if (bookBun && e.bun !== bookBun) return false;
+    if (q && !(have && e.name.includes(q)) && !noStr(e).includes(q)) return false;
+    return true;
+  });
+  const pages = Math.max(1, Math.ceil(list.length / PAGE));
+  bookPage = Math.min(bookPage, pages - 1);
+  for (const e of list.slice(bookPage * PAGE, (bookPage + 1) * PAGE)) {
+    const have = !!S.found[e.id];
     const el = document.createElement('div');
     el.className = `bk f-g${e.g} ${have ? '' : 'unk'}`;
     el.style.setProperty('--gc', GRADES[e.g].color);
     el.dataset.id = e.id;
-    el.innerHTML = `<div class="art"></div><div class="no">No.${String(e.no).padStart(3, '0')}</div><div class="nm">${have ? e.name : '???'}</div><div class="gd">${GRADES[e.g].name}</div>`;
+    el.innerHTML = `<div class="art"></div><div class="no">${noStr(e)}</div><div class="nm">${have ? e.name : '???'}</div><div class="gd">${GRADES[e.g].name}</div>`;
     el.onclick = () => openDetail(e);
     grid.appendChild(el);
     io.observe(el);
   }
-  if (!grid.children.length) grid.innerHTML = '<p style="color:var(--dim)">조건에 맞는 버거가 없어요.</p>';
+  if (!grid.children.length) grid.innerHTML = '<p class="hint">조건에 맞는 버거가 없어요.</p>';
+  renderPager(pages, list.length);
 }
+function renderPager(pages, count) {
+  document.querySelectorAll('[data-pager]').forEach((el) => {
+    const nums = new Set([0, pages - 1]);
+    for (let i = bookPage - 2; i <= bookPage + 2; i++) if (i >= 0 && i < pages) nums.add(i);
+    const sorted = [...nums].sort((a, b) => a - b);
+    let html = `<button class="f-dark" data-p="${bookPage - 1}" ${bookPage === 0 ? 'disabled' : ''}>이전</button>`;
+    sorted.forEach((n, i) => {
+      if (i && n - sorted[i - 1] > 1) html += '<span>…</span>';
+      html += `<button class="${n === bookPage ? 'f-tabOn on' : 'f-dark'}" data-p="${n}">${n + 1}</button>`;
+    });
+    html += `<button class="f-dark" data-p="${bookPage + 1}" ${bookPage >= pages - 1 ? 'disabled' : ''}>다음</button><span>${count.toLocaleString('ko-KR')}종</span>`;
+    el.innerHTML = html;
+  });
+}
+document.querySelectorAll('[data-pager]').forEach((el) => el.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button');
+  if (!b || b.disabled) return;
+  bookPage = +b.dataset.p;
+  renderBook();
+  if (el === document.querySelectorAll('[data-pager]')[1]) document.querySelector('.rule').scrollIntoView({ block: 'start' });
+}));
+$('#fPat').addEventListener('change', (e) => { bookPat = e.target.value; bookPage = 0; renderBook(); });
+$('#fBun').addEventListener('change', (e) => { bookBun = e.target.value; bookPage = 0; renderBook(); });
 function bookIcon(e) {
   const have = !!S.found[e.id];
   const key = `${e.id}|${have}`;
@@ -783,7 +831,7 @@ function openDetail(e) {
   cv.getContext('2d').drawImage(src, 0, 0);
   const info = $('#detailInfo');
   const gchip = `<span class="grade f-gs${e.g}" style="--gc:${GRADES[e.g].color}">${GRADES[e.g].name}</span>`;
-  let html = `<div class="row2">${gchip}<span class="kv">No.${String(e.no).padStart(3, '0')}</span></div>`;
+  let html = `<div class="row2">${gchip}<span class="kv">${noStr(e)}</span></div>`;
   if (have) {
     html += `<h3>${e.name}</h3><p class="res-desc">${e.d}</p>
       <div class="kv">기본 가격 <b>${fmt(e.price)}</b> 코인 · 최고 판매가 <b>${fmt(have.best)}</b></div>
@@ -801,8 +849,8 @@ function openDetail(e) {
 }
 $('#detailClose').onclick = () => { $('#detailModal').hidden = true; };
 $('#detailModal').addEventListener('click', (e) => { if (e.target.id === 'detailModal') $('#detailModal').hidden = true; });
-$('#bookSearch').addEventListener('input', (e) => { bookQuery = e.target.value; renderBook(); });
-$('#onlyFound').addEventListener('change', (e) => { onlyFound = e.target.checked; renderBook(); });
+$('#bookSearch').addEventListener('input', (e) => { bookQuery = e.target.value; bookPage = 0; renderBook(); });
+$('#onlyFound').addEventListener('change', (e) => { onlyFound = e.target.checked; bookPage = 0; renderBook(); });
 
 // ───────── 뷰 전환 / HUD ─────────
 let view = 'kitchen';
@@ -825,7 +873,7 @@ function updateHud() {
   shownCoins = S.coins;
   $('#coins').textContent = fmt(S.coins);
   $('#found').textContent = Object.keys(S.found).filter((id) => BY_ID[id]).length;
-  $('#total').textContent = CATALOG.length;
+  $('#total').textContent = fmt(CATALOG.length);
   const bb = $('#bookBadge');
   bb.hidden = !S.unseen; bb.textContent = S.unseen;
 }

@@ -1,3 +1,5 @@
+import { EXCLUDED } from './excluded.js';
+
 // 재료, 등급, 버거 도감(계열 × 패티 × 굽기 × 장수 + 특수 버거), 판정 로직
 
 export const GRADES = [
@@ -62,21 +64,43 @@ export const TOAST_MULT = [0.85, 1, 1.25, 0.6];
 export const doneCat = (v) => { let i = 0; while (i < 4 && v >= DONE_CUT[i]) i++; return i; };
 export const toastCat = (t) => { let i = 0; while (i < 3 && t >= TOAST_CUT[i]) i++; return i; };
 
-// ── 계열 ──
-export const FAMILIES = [
-  { key: 'plain', name: '플레인버거', sig: [], s: 0, d: '빵과 패티. 그것이면 충분하다.' },
-  { key: 'cheese', name: '치즈버거', sig: ['cheddar'], s: 0, d: '녹아내린 체다치즈가 패티를 감싼다.' },
-  { key: 'classic', name: '클래식버거', sig: ['lettuce', 'tomato'], s: 1, d: '아삭한 양상추와 토마토, 정석의 맛.' },
-  { key: 'bacon', name: '베이컨버거', sig: ['bacon'], s: 1, d: '바삭한 베이컨의 짭짤한 한 방.' },
-  { key: 'egg', name: '에그버거', sig: ['egg'], s: 1, d: '노른자가 터지는 순간이 하이라이트.' },
-  { key: 'baconcheese', name: '베이컨치즈버거', sig: ['bacon', 'cheddar'], s: 2, d: '베이컨과 치즈, 실패할 수 없는 조합.' },
-  { key: 'mushroom', name: '머쉬룸버거', sig: ['mushroom'], s: 2, d: '버터에 볶은 버섯의 깊은 풍미.' },
-  { key: 'hawaiian', name: '하와이안버거', sig: ['pineapple'], s: 2, d: '달콤한 파인애플이 육즙과 만난다.' },
-  { key: 'jalapeno', name: '할라피뇨버거', sig: ['jalapeno'], s: 3, d: '한 입마다 매콤함이 톡 터진다.' },
-  { key: 'kimchi', name: '김치버거', sig: ['kimchi'], s: 3, d: '잘 익은 김치의 새콤한 감칠맛.' },
-  { key: 'avocado', name: '아보카도버거', sig: ['avocado'], s: 3, d: '크리미한 아보카도가 부드럽게 감싼다.' },
-  { key: 'onionring', name: '어니언링버거', sig: ['onionring'], s: 3, d: '패티 위에 통째로 올린 바삭한 어니언링.' },
-];
+// ── 토핑 조합 (가장 귀한 토핑 두 가지가 버거의 이름을 정한다) ──
+export const TOPS = ['gold', 'truffle', 'blue', 'onionring', 'avocado', 'kimchi', 'jalapeno', 'pineapple', 'mushroom', 'egg', 'bacon', 'cheddar', 'pickle', 'onion', 'tomato', 'lettuce'];
+const TOP_TIER = { gold: 5, truffle: 4, blue: 3, onionring: 3, avocado: 2, kimchi: 2, jalapeno: 2, pineapple: 2, mushroom: 1, egg: 1, bacon: 1, cheddar: 0, pickle: 0, onion: 0, tomato: 0, lettuce: 0 };
+const TOP_SHORT = { gold: '골드', truffle: '트러플', blue: '블루치즈', onionring: '어니언링', avocado: '아보카도', kimchi: '김치', jalapeno: '할라피뇨', pineapple: '파인애플', mushroom: '머쉬룸', egg: '에그', bacon: '베이컨', cheddar: '치즈', pickle: '피클', onion: '어니언', tomato: '토마토', lettuce: '양상추' };
+// 이름에 쓰는 순서 (자연스럽게 읽히도록)
+const NAME_ORDER = ['gold', 'truffle', 'kimchi', 'bacon', 'egg', 'mushroom', 'jalapeno', 'avocado', 'pineapple', 'onionring', 'pickle', 'onion', 'lettuce', 'tomato', 'blue', 'cheddar'];
+const COMBO_NAME = { 'lettuce+tomato': '클래식', 'avocado+jalapeno': '멕시칸', 'onion+onionring': '더블어니언', pineapple: '하와이안', 'gold+truffle': '럭셔리' };
+const TOP_D = { gold: '반짝이는 금박', truffle: '향긋한 트러플', blue: '쿰쿰한 블루치즈', onionring: '바삭한 어니언링', avocado: '크리미한 아보카도', kimchi: '잘 익은 김치', jalapeno: '매콤한 할라피뇨', pineapple: '달콤한 파인애플', mushroom: '버터에 볶은 버섯', egg: '노른자 가득한 계란', bacon: '짭짤한 베이컨', cheddar: '녹아내린 체다치즈', pickle: '새콤한 피클', onion: '아삭한 적양파', tomato: '두툼한 토마토', lettuce: '싱싱한 양상추' };
+const BUNS = ['sesame', 'brioche', 'squid', 'pretzel'];
+const BUN_PREFIX = { sesame: '', brioche: '브리오슈', squid: '먹물', pretzel: '프레첼' };
+const BUN_S = { sesame: 0, brioche: 1, squid: 2, pretzel: 2 };
+const BUN_D = { sesame: '', brioche: ' 버터 향 브리오슈로 감쌌다.', squid: ' 새까만 먹물번이 인상적이다.', pretzel: ' 쫄깃한 프레첼번이 씹는 맛을 더한다.' };
+const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1); return w + ((c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28) ? a : b); };
+export const COMBOS = (() => {
+  const L = [[]];
+  TOPS.forEach((k) => L.push([k]));
+  for (let i = 0; i < TOPS.length; i++) for (let j = i + 1; j < TOPS.length; j++) L.push([TOPS[i], TOPS[j]]);
+  return L.map((ks) => {
+    const sorted = [...ks].sort((x, y) => TOPS.indexOf(x) - TOPS.indexOf(y));
+    const key = sorted.length ? sorted.join('+') : 'none';
+    const byName = [...ks].sort((x, y) => NAME_ORDER.indexOf(x) - NAME_ORDER.indexOf(y));
+    const nameKey = [...ks].sort().join('+');
+    const name = COMBO_NAME[nameKey] || (ks.length ? byName.map((k) => TOP_SHORT[k]).join('') : '플레인');
+    const s = ks.reduce((a, k) => a + TOP_TIER[k], 0);
+    let d;
+    if (!ks.length) d = '빵과 패티. 그것이면 충분하다.';
+    else if (ks.length === 1) d = `${josa(TOP_D[ks[0]], '이', '가')} 주인공.`;
+    else d = `${josa(TOP_D[byName[0]], '과', '와')} ${TOP_D[byName[1]]}의 만남.`;
+    return { key, ks: sorted, name, s, d };
+  });
+})();
+const COMBO_BY_KEY = Object.fromEntries(COMBOS.map((c) => [c.key, c]));
+export const comboKeyOf = (distinct) => {
+  const top2 = TOPS.filter((k) => distinct.has(k)).slice(0, 2);
+  return top2.length ? top2.join('+') : 'none';
+};
+
 const PATTIES = [
   { key: 'beef', name: '소고기', s: 0 },
   { key: 'chicken', name: '치킨', s: 1 },
@@ -180,10 +204,10 @@ const SPECIALS = [
     cond: (b) => b.has('wagyu', 'gold', 'truffle') && b.all(2) && b.buns(2),
     rec: () => recipe('wagyu:m truffle gold', 'sesame', 'gold') },
   // 전설
-  { key: 'truffwagyu', g: 4, name: '트러플 와규 버거', hint: '와규 패티는 전부 미디엄으로, 그 위에 트러플.',
+  { key: 'truffwagyu', g: 4, name: '트러플 와규 버거', hint: '와규 패티는 전부 미디엄으로, 그 위에 트러플을 두 장 이상.',
     d: '버섯 향과 마블링의 협주곡.',
-    cond: (b) => b.has('wagyu', 'truffle') && b.all(2),
-    rec: () => recipe('wagyu:m truffle') },
+    cond: (b) => b.has('wagyu') && b.c('truffle') >= 2 && b.all(2),
+    rec: () => recipe('wagyu:m truffle*2') },
   { key: 'imperial', g: 4, name: '임페리얼 버거', hint: '금박을 세 장 이상.',
     d: '황제의 식탁에서만 허락되던 버거.',
     cond: (b) => b.c('gold') >= 3,
@@ -411,52 +435,68 @@ const SPECIALS = [
 ];
 
 // ── 도감 생성 ──
-const FAM_ORDER = ['lettuce', 'beefs', 'cheddar', 'bacon', 'egg', 'mushroom', 'pineapple', 'jalapeno', 'kimchi', 'avocado', 'onionring', 'tomato'];
-function famRecipe(fam, pat, done, cnt) {
-  const parts = [];
-  for (const k of FAM_ORDER) {
-    if (k === 'beefs') parts.push(`${pat}:${['r0', 'r', 'm', 'w', 'b'][done]}*${cnt + 1}`);
-    else if (fam.sig.includes(k)) parts.push(k);
+const LAYER_ORDER = ['lettuce', 'P', 'cheddar', 'blue', 'bacon', 'egg', 'mushroom', 'pineapple', 'jalapeno', 'kimchi', 'avocado', 'onionring', 'onion', 'pickle', 'truffle', 'gold', 'tomato'];
+function comboRecipe(c, bun, pat, done, cnt) {
+  const parts = pat ? [] : ['ketchup']; // 샌드는 소스를 곁들여 '치즈 샌드' 같은 특수 버거와 구분
+  for (const k of LAYER_ORDER) {
+    if (k === 'P') { if (pat) parts.push(`${pat}:${['r0', 'r', 'm', 'w', 'b'][done]}*${cnt + 1}`); }
+    else if (c.ks.includes(k)) parts.push(k);
   }
-  return recipe(parts.join(' '));
+  return recipe(parts.join(' '), bun);
 }
-
-function gradeOfScore(s) { return s <= 4 ? 0 : s <= 6 ? 1 : s <= 7 ? 2 : s <= 8 ? 3 : 4; }
+// 점수 → 등급 (위로 갈수록 적게)
+function gradeOfScore(s) { return s <= 6 ? 0 : s <= 8 ? 1 : s <= 10 ? 2 : s <= 12 ? 3 : s <= 14 ? 4 : 5; }
+const G_MIN = [0, 7, 9, 11, 13, 15];
 
 export const CATALOG = [];
 export const BY_ID = {};
+export const ALL_CANDIDATES = [];
 (function build() {
-  let no = 1;
-  FAMILIES.forEach((fam, fi) => {
-    PATTIES.forEach((pat, pi) => {
-      COUNTS.forEach((cn, ci) => {
-        DONE.forEach((dn, di) => {
-          const score = fam.s + pat.s + cn.s + DONE_S[di];
-          const g = gradeOfScore(score);
-          const e = {
-            id: `F.${fam.key}.${pat.key}.${ci}.${di}`,
-            no: 0, type: 'family', fam: fi, pat: pat.key, cnt: ci, done: di, g, score,
-            name: fam.key === 'plain' && pat.key === 'beef' && ci === 0 ? `${dn} 플레인버거` : `${dn} ${cn.name} ${pat.name} ${fam.name}`,
-            d: `${fam.d} ${DONE_D[di]}`,
-            hint: `${pat.name} 패티 ${ci + 1}장${ci === 2 ? ' 이상' : ''} · ${dn} · ${fam.sig.length ? fam.sig.map((k) => INGS[k].name).join(' + ') : '토핑 없이'}`,
-            rec: () => famRecipe(fam, pat.key, di, ci),
-          };
-          e.price = Math.round(GRADES[g].base * (1 + 0.12 * (score - [0, 5, 7, 8, 9][g])) + fi * 0.6 + di * 0.4);
-          CATALOG.push(e);
+  const cand = [];
+  COMBOS.forEach((c) => {
+    BUNS.forEach((bun) => {
+      const bp = BUN_PREFIX[bun] ? `${BUN_PREFIX[bun]} ` : '';
+      // 패티 없는 샌드
+      if (c.ks.length) {
+        const score = c.s + BUN_S[bun];
+        const g = Math.min(3, gradeOfScore(score));
+        cand.push({
+          id: `N.${c.key}.${bun}`, type: 'sand', combo: c.key, bun, pat: '', g, score,
+          name: `${bp}${c.name}샌드`,
+          d: `패티 없이 만든 샌드위치. ${c.d}${BUN_D[bun]}`,
+          hint: `패티 없이 · ${INGS[bun].name} · 핵심 토핑: ${c.ks.map((k) => INGS[k].name).join(' + ')}`,
+          rec: () => comboRecipe(c, bun, null),
+        });
+      }
+      PATTIES.forEach((pat) => {
+        COUNTS.forEach((cn, ci) => {
+          DONE.forEach((dn, di) => {
+            const score = c.s + pat.s + cn.s + DONE_S[di] + BUN_S[bun];
+            cand.push({
+              id: `B.${c.key}.${bun}.${pat.key}.${ci}.${di}`, type: 'family', combo: c.key, bun, pat: pat.key, cnt: ci, done: di,
+              g: gradeOfScore(score), score,
+              name: `${dn} ${cn.name} ${bp}${pat.name} ${c.name}버거`,
+              d: `${c.d}${BUN_D[bun]} ${DONE_D[di]}`,
+              hint: `${pat.name} 패티 ${ci + 1}장${ci === 2 ? ' 이상' : ''} · ${dn} · ${INGS[bun].name} · ${c.ks.length ? `핵심 토핑: ${c.ks.map((k) => INGS[k].name).join(' + ')}` : '토핑 없이'}`,
+              rec: () => comboRecipe(c, bun, pat.key, di, ci),
+            });
+          });
         });
       });
     });
   });
+  for (const e of cand) {
+    ALL_CANDIDATES.push(e);
+    e.price = Math.round(GRADES[e.g].base * (1 + 0.1 * (e.score - G_MIN[e.g])));
+    CATALOG.push(e);
+    BY_ID[e.id] = e;
+  }
   for (const s of SPECIALS) {
-    const e = { id: `S.${s.key}`, type: 'special', g: s.g, name: s.name, d: s.d, hint: s.hint, cond: s.cond, rec: s.rec };
+    const e = { id: `S.${s.key}`, type: 'special', g: s.g, name: s.name, d: s.d, hint: s.hint, cond: s.cond, rec: s.rec, pat: '', bun: '' };
     e.price = Math.round(GRADES[s.g].base * 1.35);
     CATALOG.push(e);
+    BY_ID[e.id] = e;
   }
-  // 도감 번호: 등급 순, 같은 등급 안에서는 생성 순서
-  const sorted = [...CATALOG].sort((a, b) => a.g - b.g);
-  sorted.forEach((e, i) => { e.no = i + 1; });
-  CATALOG.sort((a, b) => a.no - b.no);
-  for (const e of CATALOG) BY_ID[e.id] = e;
 })();
 
 const SPECIAL_ENTRIES = SPECIALS.map((s) => BY_ID[`S.${s.key}`]).sort((a, b) => b.g - a.g);
@@ -465,23 +505,27 @@ const SPECIAL_ENTRIES = SPECIALS.map((s) => BY_ID[`S.${s.key}`]).sort((a, b) => 
 export function classify(stack) {
   const b = analyze(stack);
   for (const e of SPECIAL_ENTRIES) if (e.cond(b)) return { entry: e, b };
-  if (b.n === 0) return { entry: null, b };
-  // 계열: 가장 큰 시그니처 일치, 동점이면 점수 높은 쪽
-  let best = 0;
-  FAMILIES.forEach((f, i) => {
-    if (!f.sig.every((k) => b.c(k) > 0)) return;
-    const bf = FAMILIES[best];
-    if (f.sig.length > bf.sig.length || (f.sig.length === bf.sig.length && f.s >= bf.s)) best = i;
-  });
+  const combo = comboKeyOf(b.distinct);
+  if (b.n === 0) return { entry: BY_ID[`N.${combo}.${b.bun}`] || null, b };
   // 패티 종류: 가장 많은 것, 동점이면 고급 쪽
-  const order = ['beef', 'chicken', 'wagyu'];
   let pat = 'beef', pc = -1;
-  for (const k of order) if (b.c(k) >= pc && b.c(k) > 0) { pat = k; pc = b.c(k); }
+  for (const k of ['beef', 'chicken', 'wagyu']) if (b.c(k) >= pc && b.c(k) > 0) { pat = k; pc = b.c(k); }
   const avg = b.pats.reduce((s, p) => s + p.v, 0) / b.n;
   const di = doneCat(avg);
   const ci = Math.min(2, b.n - 1);
-  return { entry: BY_ID[`F.${FAMILIES[best].key}.${pat}.${ci}.${di}`], b };
+  return { entry: BY_ID[`B.${combo}.${b.bun}.${pat}.${ci}.${di}`] || null, b };
 }
+
+// 특수 버거에 가려져 실제로 만들 수 없는 항목은 도감에서 뺀다, 그다음 번호 매기기
+(function finalize() {
+  const ex = new Set(EXCLUDED);
+  const keep = globalThis.__BURGER_FULL_CHECK ? [...CATALOG] : CATALOG.filter((e) => !ex.has(e.id));
+  const kept = new Set(keep);
+  for (const e of CATALOG) if (!kept.has(e)) delete BY_ID[e.id];
+  CATALOG.length = 0;
+  CATALOG.push(...keep.sort((a, b) => a.g - b.g));
+  CATALOG.forEach((e, i) => { e.no = i + 1; });
+})();
 
 // 실제 판매가 (품질 보정)
 export function salePrice(entry, b) {

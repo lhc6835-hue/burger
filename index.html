@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>버거 컬렉터</title>
-<meta name="description" content="패티와 빵을 직접 구워 600종의 버거를 수집하는 픽셀아트 게임">
+<meta name="description" content="패티와 빵을 직접 구워 2만 5천 종의 버거를 수집하는 픽셀아트 게임">
 <meta name="theme-color" content="#1d120b">
 <link rel="preload" href="fonts/Galmuri14.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/Galmuri11-Bold.woff2" as="font" type="font/woff2" crossorigin>
@@ -104,12 +104,17 @@
       <div class="book-tools">
         <div class="chips" id="gradeChips"></div>
         <div class="row">
+          <select class="f-inset" id="fPat"><option value="">패티 전체</option><option value="beef">소고기</option><option value="chicken">치킨</option><option value="wagyu">와규</option><option value="none">패티 없음</option><option value="special">특수 버거</option></select>
+          <select class="f-inset" id="fBun"><option value="">빵 전체</option><option value="sesame">참깨번</option><option value="brioche">브리오슈번</option><option value="squid">먹물번</option><option value="pretzel">프레첼번</option></select>
           <input class="f-inset" type="search" id="bookSearch" placeholder="이름 검색">
           <label class="check"><input type="checkbox" id="onlyFound"><span class="box f-inset"><i class="ico i-check" style="--s:2"></i></span>발견한 것만</label>
         </div>
       </div>
     </div>
+    <p class="rule hint">버거 이름은 <b>가장 귀한 토핑 두 가지</b>, 빵, 패티 종류와 장수, 굽기로 정해져요. 특별한 조건을 만족하면 특수 버거가 돼요.</p>
+    <div class="pager" data-pager></div>
     <div class="book-grid" id="bookGrid"></div>
+    <div class="pager" data-pager></div>
   </section>
 </main>
 

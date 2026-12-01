@@ -167,6 +167,16 @@ input[type=search]::placeholder { color: var(--dim); }
 .bk.unk .nm { color: var(--dim); }
 .bk .gd { font: 11px var(--small); color: var(--gc); }
 
+select { font: 11px var(--small); color: var(--text); background: none; outline: none; padding: 0 4px; height: 28px; cursor: pointer; }
+select option { background: #2a1a10; color: var(--text); }
+.rule { margin: -6px 2px 0; }
+.rule b { color: var(--gold); font-weight: normal; }
+.pager { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pager button { font: 11px/1 var(--small); padding: 4px 8px; min-width: 34px; color: var(--text); }
+.pager button.on { color: #2a1406; }
+.pager button:disabled { filter: brightness(0.5); cursor: default; }
+.pager span { font: 11px var(--small); color: var(--dim); padding: 0 4px; }
+
 /* ── 모달 ── */
 .modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(12, 6, 3, 0.78); }
 .modal-card { position: relative; width: min(780px, 100%); max-height: calc(100vh - 32px); overflow: auto; animation: pop 0.24s steps(4); }
@@ -244,7 +254,9 @@ input[type=search]::placeholder { color: var(--dim); }
   .slot .gauge { width: 60px; }
   .slot .ctl button span { display: none; }
   .book-tools { flex-direction: column; align-items: stretch; }
-  input[type=search] { flex: 1; width: auto; }
+  input[type=search] { flex: 1; width: auto; min-width: 0; }
+  .book-tools .row { flex-wrap: wrap; }
+  select { flex: 1; }
   .book-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
   .result, .detail { grid-template-columns: 1fr; }
   .detail-art { min-height: 0; }
