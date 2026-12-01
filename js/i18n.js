@@ -10,7 +10,7 @@ const D = {
   en: {
     title: 'Burger Collector',
     'tab.kitchen': 'Kitchen', 'tab.shop': 'Shop', 'tab.book': 'Burgerdex',
-    'hud.coins': 'Coins', 'hud.found': 'Burgers found', 'hud.sound': 'Sound on/off', 'hud.lang': 'Language',
+    'hud.coins': 'Coins', 'hud.found': 'Burgers found', 'hud.sound': 'Sound effects on/off', 'hud.music': 'Music on/off', 'hud.lang': 'Language',
     grill: 'Grill', 'grill.hint': 'Patties only cook on the bottom. Flip them!',
     board: 'Assembly', layers: '{n} / {max} layers',
     'board.pop': 'Remove top', 'board.clear': 'Trash it all', 'board.serve': 'Close the lid & serve',
@@ -53,7 +53,7 @@ const D = {
   ko: {
     title: '버거 컬렉터',
     'tab.kitchen': '주방', 'tab.shop': '상점', 'tab.book': '도감',
-    'hud.coins': '코인', 'hud.found': '수집한 버거', 'hud.sound': '소리 켜기/끄기', 'hud.lang': '언어',
+    'hud.coins': '코인', 'hud.found': '수집한 버거', 'hud.sound': '효과음 켜기/끄기', 'hud.music': '배경음악 켜기/끄기', 'hud.lang': '언어',
     grill: '그릴', 'grill.hint': '패티는 아랫면만 익어요. 뒤집어 가며 구우세요',
     board: '조립대', layers: '{n} / {max}층',
     'board.pop': '하나 빼기', 'board.clear': '전부 버리기', 'board.serve': '뚜껑 덮고 완성',

@@ -3,7 +3,7 @@ import { Particles, Lights, K, flare, sparkle } from './fx.js';
 import { drawLayer, drawBurger, drawPattyTop, drawBunTop, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp } from './sprites.js';
 import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, descOf, hintOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
-import { unlock as audioUnlock, sizzle, sfx, setEnabled } from './audio.js';
+import { unlock as audioUnlock, sizzle, sfx, setEnabled, setMusic } from './audio.js';
 import { installUiArt, icon, setFavicon } from './ui-art.js';
 
 installUiArt();
@@ -17,7 +17,7 @@ let uid = 1;
 const SAVE_KEY = 'burger-collector-v1';
 const defaultState = () => ({
   coins: 0, unlocked: Object.fromEntries(STARTER.map((k) => [k, 1])), slots: 2, heat: 0, thermo: false,
-  found: {}, hints: {}, served: 0, earned: 0, sound: true, unseen: 0, tutorial: true,
+  found: {}, hints: {}, served: 0, earned: 0, sound: true, music: true, unseen: 0, tutorial: true,
 });
 let S = defaultState();
 try {
@@ -712,6 +712,7 @@ function buyUpgrade(key) {
   if (key === 'slots') { S.slots++; grillStatic = null; }
   if (key === 'heat') S.heat++;
   if (key === 'thermo') S.thermo = true;
+  sfx.upgrade();
   save();
   toast(t('toast.upgraded', { name: upName(key) }));
   renderShop(); renderSlotUi(); updateHud();
@@ -865,7 +866,7 @@ function switchView(v) {
   updateHud();
   window.scrollTo({ top: 0 });
 }
-document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { audioUnlock(); sfx.tap(); switchView(t.dataset.view); }));
+document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { audioUnlock(); t.dataset.view === 'book' ? sfx.book() : sfx.tap(); switchView(t.dataset.view); }));
 
 let shownCoins = S.coins;
 function updateHud() {
@@ -888,6 +889,19 @@ $('#soundBtn').onclick = () => {
 };
 setEnabled(S.sound);
 $('#soundBtn').innerHTML = icon(S.sound ? 'sound' : 'mute', 2);
+setMusic(S.music);
+$('#musicBtn').innerHTML = icon(S.music ? 'music' : 'musicoff', 2);
+$('#musicBtn').onclick = () => {
+  S.music = !S.music;
+  audioUnlock();
+  setMusic(S.music);
+  $('#musicBtn').innerHTML = icon(S.music ? 'music' : 'musicoff', 2);
+  save();
+};
+// 첫 클릭/터치에서 오디오 시작 (브라우저 자동재생 정책)
+const firstGesture = () => { audioUnlock(); window.removeEventListener('pointerdown', firstGesture); window.removeEventListener('keydown', firstGesture); };
+window.addEventListener('pointerdown', firstGesture);
+window.addEventListener('keydown', firstGesture);
 
 // 로고 (작은 버거)
 (function logo() {

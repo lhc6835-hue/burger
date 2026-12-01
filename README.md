@@ -15,3 +15,13 @@
 
 그림(재료, 그릴, 버거, 이펙트)은 모두 코드로 직접 그린 픽셀아트이고,
 [pixelfx](https://github.com/patch-gg/pixelfx) 작성 가이드라인(색+빛 2버퍼 합성, 램프 단계, Bayer 디더, 시드 난수)을 따랐어요.
+
+## 소리
+
+효과음과 배경음악은 OpenGameArt.org의 CC0 자료를 다듬어서 썼어요. 출처는 [CREDITS.md](CREDITS.md)에 있어요.
+상단의 음표 버튼으로 배경음악을, 스피커 버튼으로 효과음을 따로 켜고 끌 수 있어요.
+
+## 배포
+
+`tools/deploy.sh`가 폰트와 음원은 Cloudflare KV에, 나머지는 Worker 스크립트에 올려요.
+`CLOUDFLARE_API_TOKEN`과 `CLOUDFLARE_ACCOUNT_ID` 환경 변수가 필요해요.
