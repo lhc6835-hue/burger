@@ -1,4 +1,6 @@
 import { EXCLUDED } from './excluded.js';
+import { getLang, t } from './i18n.js';
+import * as EN from './names-en.js';
 
 // 재료, 등급, 버거 도감(계열 × 패티 × 굽기 × 장수 + 특수 버거), 판정 로직
 
@@ -208,10 +210,6 @@ const SPECIALS = [
     d: '버섯 향과 마블링의 협주곡.',
     cond: (b) => b.has('wagyu') && b.c('truffle') >= 2 && b.all(2),
     rec: () => recipe('wagyu:m truffle*2') },
-  { key: 'imperial', g: 4, name: '임페리얼 버거', hint: '금박을 세 장 이상.',
-    d: '황제의 식탁에서만 허락되던 버거.',
-    cond: (b) => b.c('gold') >= 3,
-    rec: () => recipe('beef:w gold*3') },
   { key: 'mountain', g: 4, name: '패티 마운틴', hint: '익힌 패티 열 장 이상.',
     d: '정상에서 바라보는 풍경은 고기다.',
     cond: (b) => b.n >= 10 && b.none(0),
@@ -286,14 +284,6 @@ const SPECIALS = [
     d: '육해공… 아니 육육육.',
     cond: (b) => b.types.size === 3,
     rec: () => recipe('beef:m chicken:w wagyu:m') },
-  { key: 'cheeseflood', g: 2, name: '치즈 홍수', hint: '체다치즈 다섯 장 이상.',
-    d: '치즈가 흘러넘쳐 접시를 덮었다.',
-    cond: (b) => b.c('cheddar') >= 5,
-    rec: () => recipe('beef:m cheddar*5') },
-  { key: 'bluemountain', g: 2, name: '블루 마운틴', hint: '블루치즈 세 장 이상.',
-    d: '호불호의 끝판왕.',
-    cond: (b) => b.c('blue') >= 3,
-    rec: () => recipe('beef:m blue*3') },
   { key: 'saucerainbow', g: 2, name: '소스 무지개', hint: '소스 다섯 종류를 전부.',
     d: '소스 병을 전부 짜 넣었다.',
     cond: (b) => b.sauceKinds.size >= 5,
@@ -314,14 +304,6 @@ const SPECIALS = [
     d: '밥 대신 빵에 얹은 김치계란.',
     cond: (b) => b.has('kimchi', 'egg', 'lettuce'),
     rec: () => recipe('lettuce beef:m kimchi egg') },
-  { key: 'baconaddict', g: 2, name: '베이컨 중독', hint: '베이컨 다섯 장 이상.',
-    d: '베이컨은 다다익선.',
-    cond: (b) => b.c('bacon') >= 5,
-    rec: () => recipe('beef:m bacon*5') },
-  { key: 'eggtower', g: 2, name: '에그 타워', hint: '계란후라이 네 장 이상.',
-    d: '닭들이 단체로 휴가를 냈다.',
-    cond: (b) => b.c('egg') >= 4,
-    rec: () => recipe('beef:m egg*4') },
   { key: 'minimal', g: 2, name: '미니멀리스트', hint: '황금빛 빵과 미디엄 패티 한 장. 그 외엔 아무것도.',
     d: '덜어낼수록 완벽해진다.',
     cond: (b) => b.n === 1 && b.inner.length === 1 && b.all(2) && b.buns(2),
@@ -359,14 +341,10 @@ const SPECIALS = [
     d: '눈 뜨자마자 먹고 싶은 맛.',
     cond: (b) => b.n >= 1 && b.has('egg', 'bacon', 'cheddar'),
     rec: () => recipe('beef:w cheddar bacon egg') },
-  { key: 'picklelover', g: 1, name: '피클 러버', hint: '피클 다섯 장 이상.',
-    d: '피클 빼달라는 사람은 이해할 수 없다.',
-    cond: (b) => b.c('pickle') >= 5,
-    rec: () => recipe('beef:m pickle*5') },
   { key: 'saucebomb', g: 1, name: '소스 폭탄', hint: '소스를 여섯 번 이상.',
     d: '손에 다 묻는다. 그게 맞다.',
     cond: (b) => b.sauces >= 6,
-    rec: () => recipe('beef:m ketchup*6') },
+    rec: () => recipe('beef:m ketchup*2 mustard*2 mayo*2') },
   { key: 'gardener', g: 1, name: '정원사', hint: '양상추 넷 이상, 토마토 둘 이상.',
     d: '버거 사이에 텃밭이 있다.',
     cond: (b) => b.c('lettuce') >= 4 && b.c('tomato') >= 2,
@@ -433,6 +411,20 @@ const SPECIALS = [
     cond: (b) => b.n === 0 && b.onlyOf(['tomato']),
     rec: () => recipe('tomato') },
 ];
+// 같은 재료를 많이 넣을수록 이름이 길어지는 버거
+for (const k of Object.keys(EN.OVERLOAD_EN)) {
+  const bonus = k === 'gold' ? 2 : k === 'truffle' ? 1 : 0;
+  EN.OVERLOAD_TIERS.forEach((need, tier) => {
+    SPECIALS.push({
+      key: `over.${k}.${tier}`, over: k, tier, g: Math.min(5, 1 + tier + bonus),
+      name: `${INGS[k].name} ${['듬뿍', '폭탄', '대재앙'][tier]} 버거`,
+      hint: `${INGS[k].name}을(를) ${need}개 이상.`,
+      d: ['많다.', '너무 많다.', '과학자들이 걱정하고 있다.'][tier],
+      cond: (b) => b.c(k) >= need,
+      rec: () => recipe(`beef:m ${k}*${need}`),
+    });
+  });
+}
 
 // ── 도감 생성 ──
 const LAYER_ORDER = ['lettuce', 'P', 'cheddar', 'blue', 'bacon', 'egg', 'mushroom', 'pineapple', 'jalapeno', 'kimchi', 'avocado', 'onionring', 'onion', 'pickle', 'truffle', 'gold', 'tomato'];
@@ -492,7 +484,7 @@ export const ALL_CANDIDATES = [];
     BY_ID[e.id] = e;
   }
   for (const s of SPECIALS) {
-    const e = { id: `S.${s.key}`, type: 'special', g: s.g, name: s.name, d: s.d, hint: s.hint, cond: s.cond, rec: s.rec, pat: '', bun: '' };
+    const e = { id: `S.${s.key}`, key: s.key, over: s.over, tier: s.tier, type: 'special', g: s.g, name: s.name, d: s.d, hint: s.hint, cond: s.cond, rec: s.rec, pat: '', bun: '' };
     e.price = Math.round(GRADES[s.g].base * 1.35);
     CATALOG.push(e);
     BY_ID[e.id] = e;
@@ -534,13 +526,51 @@ export function salePrice(entry, b) {
   const notes = [];
   const tm = (TOAST_MULT[b.bunCat[0]] + TOAST_MULT[b.bunCat[1]]) / 2;
   m *= tm;
-  if (tm > 1.01) notes.push(`황금빛 빵 ×${tm.toFixed(2)}`);
-  else if (tm < 0.99) notes.push(`빵 상태 ×${tm.toFixed(2)}`);
+  if (tm > 1.01) notes.push(t('note.golden', { m: tm.toFixed(2) }));
+  else if (tm < 0.99) notes.push(t('note.bun', { m: tm.toFixed(2) }));
   const bm = INGS[b.bun].mult || 1;
-  if (bm > 1) { m *= bm; notes.push(`${INGS[b.bun].name} ×${bm}`); }
-  if (b.uneven && entry.id !== 'S.oneside') { m *= 0.85; notes.push('고르지 않은 굽기 ×0.85'); }
+  if (bm > 1) { m *= bm; notes.push(`${ingName(b.bun)} ×${bm}`); }
+  if (b.uneven && entry.id !== 'S.oneside') { m *= 0.85; notes.push(t('note.uneven')); }
   const extra = b.inner.filter((l) => l.r !== 'mid' && INGS[l.k].kind !== 'patty').length;
   const em = 1 + Math.min(0.3, extra * 0.03);
-  if (extra > 0) { m *= em; notes.push(`토핑 ${extra}개 ×${em.toFixed(2)}`); }
+  if (extra > 0) { m *= em; notes.push(t('note.toppings', { n: extra, m: em.toFixed(2) })); }
   return { price: Math.max(1, Math.round(entry.price * m)), notes };
+}
+
+// ── 언어별 텍스트 ──
+const en = () => getLang() !== 'ko';
+export const ingName = (k) => (en() ? EN.ING_EN[k][0] : INGS[k].name);
+export const ingDesc = (k) => (en() ? EN.ING_EN[k][1] : INGS[k].desc);
+export const gradeName = (g) => (en() ? EN.GRADE_EN[g] : GRADES[g].name);
+export const upName = (k) => (en() ? EN.UP_EN[k][0] : UPGRADES[k].name);
+export const upDesc = (k) => (en() ? EN.UP_EN[k][1] : UPGRADES[k].desc);
+export const doneLabel = (i) => (en() ? EN.DONE_EN[i] : DONE[i]);
+export const toastLabel = (i) => (en() ? EN.TOAST_EN[i] : TOAST[i]);
+export const pattyShort = (k) => (en() ? EN.PATTY_EN[k] : INGS[k].name.replace(' 패티', ''));
+const comboEn = (key) => EN.COMBO_EN[key];
+const keyToppingsEn = (key) => (key === 'none' ? 'No toppings' : `Key toppings: ${key.split('+').map((k) => EN.ING_EN[k][0]).join(' + ')}`);
+export function nameOf(e) {
+  if (!en()) return e.name;
+  if (e.type === 'special') return e.over ? EN.overloadName(e.over, e.tier) : EN.SPECIAL_EN[e.key][0];
+  const c = comboEn(e.combo)[0];
+  if (e.type === 'sand') return `${c} Sandwich${EN.BUN_TAG[e.bun]}`;
+  const p = e.pat === 'beef' ? '' : `${EN.PATTY_EN[e.pat]} `;
+  return `${EN.DONE_ADJ[e.pat][e.done]} ${p}${c}${EN.COUNT_TAG[e.cnt]}${EN.BUN_TAG[e.bun]}`;
+}
+export function descOf(e) {
+  if (!en()) return e.d;
+  if (e.type === 'special') {
+    if (e.over) return `${EN.OVERLOAD_EN[e.over][3]} ${EN.OVERLOAD_TIER_EN[e.tier]}`;
+    return EN.SPECIAL_EN[e.key][1];
+  }
+  const c = comboEn(e.combo)[1];
+  if (e.type === 'sand') return `No patty, just vibes. ${c}${EN.BUN_QUIP[e.bun]}`;
+  return `${c} ${EN.DONE_QUIP[e.pat][e.done]}${EN.COUNT_QUIP[e.cnt]}${EN.BUN_QUIP[e.bun]}`;
+}
+export function hintOf(e) {
+  if (!en()) return e.hint;
+  if (e.type === 'special') return e.over ? `${EN.OVERLOAD_TIERS[e.tier]} or more ${EN.ING_EN[e.over][0]}.` : EN.SPECIAL_EN[e.key][2];
+  if (e.type === 'sand') return `No patty · ${EN.BUN_EN[e.bun]} · ${keyToppingsEn(e.combo)}`;
+  const n = e.cnt + 1;
+  return `${n}${e.cnt === 2 ? '+' : ''} ${EN.PATTY_EN[e.pat]} patt${n > 1 ? 'ies' : 'y'} · ${EN.DONE_EN[e.done]} · ${EN.BUN_EN[e.bun]} · ${keyToppingsEn(e.combo)}`;
 }

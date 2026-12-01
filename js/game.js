@@ -1,14 +1,15 @@
 import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pickStep, shade, TAU, frameToCanvas } from './engine.js';
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
 import { drawLayer, drawBurger, drawPattyTop, drawBunTop, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp } from './sprites.js';
-import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, DONE, TOAST, doneCat, toastCat, recipe } from './data.js';
+import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, descOf, hintOf } from './data.js';
+import { t, getLang, setLang, numLocale } from './i18n.js';
 import { unlock as audioUnlock, sizzle, sfx, setEnabled } from './audio.js';
 import { installUiArt, icon, setFavicon } from './ui-art.js';
 
 installUiArt();
 
 const $ = (s) => document.querySelector(s);
-const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
+const fmt = (n) => Math.round(n).toLocaleString(numLocale());
 const rng = new Rng(20261201);
 let uid = 1;
 
@@ -267,9 +268,9 @@ function renderSlotUi() {
     el.style.top = `${((p.y + 11) / GH) * 100}%`;
     el.dataset.i = i;
     el.innerHTML = `<div class="ctl">
-        ${isP ? `<button class="f-dark" data-act="flip" title="뒤집기">${icon('flip', 1)}<span>뒤집기</span></button>` : ''}
-        <button class="f-btn" data-act="up" title="올리기">${icon('up', 1)}<span>올리기</span></button>
-        <button class="f-dark" data-act="trash" title="버리기">${icon('x', 1)}</button>
+        ${isP ? `<button class="f-dark" data-act="flip" title="${t('flip')}">${icon('flip', 1)}<span>${t('flip')}</span></button>` : ''}
+        <button class="f-btn" data-act="up" title="${t('up')}">${icon('up', 1)}<span>${t('up')}</span></button>
+        <button class="f-dark" data-act="trash" title="${t('trash')}">${icon('x', 1)}</button>
       </div>`;
     ui.appendChild(head);
     ui.appendChild(el);
@@ -285,15 +286,15 @@ function refreshSlotUi() {
     if (isP) {
       const v = (it.a + it.b) / 2;
       if (S.thermo) {
-        lbl.textContent = `${INGS[it.k].name.replace(' 패티', '')} · ${DONE[doneCat(v)]} ${Math.round(v * 100)}`;
+        lbl.textContent = `${pattyShort(it.k)} · ${doneLabel(doneCat(v))} ${Math.round(v * 100)}`;
         el.querySelector('[data-m]').style.left = `${clamp(v) * 100}%`;
         el.querySelector('[data-u]').style.left = `${clamp(it.a) * 100}%`;
-      } else lbl.textContent = INGS[it.k].name.replace(' 패티', '');
+      } else lbl.textContent = pattyShort(it.k);
     } else {
       if (S.thermo) {
-        lbl.textContent = `${INGS[it.k].name} · ${TOAST[toastCat(it.t)]}`;
+        lbl.textContent = `${ingName(it.k)} · ${toastLabel(toastCat(it.t))}`;
         el.querySelector('[data-m]').style.left = `${clamp(it.t) * 100}%`;
-      } else lbl.textContent = INGS[it.k].name;
+      } else lbl.textContent = ingName(it.k);
     }
   });
 }
@@ -335,7 +336,7 @@ function slotAction(i, act) {
 
 function putOnGrill(k) {
   const i = grill.slice(0, S.slots).findIndex((x) => !x);
-  if (i < 0) { toast('그릴이 꽉 찼어요. 상점에서 그릴을 확장할 수 있어요.'); sfx.error(); return; }
+  if (i < 0) { toast(t('toast.full')); sfx.error(); return; }
   const kind = INGS[k].kind;
   grill[i] = { id: uid++, k, kind, a: 0, b: 0, t: 0, flipT: -1, seed: rng.int(1, 9999) };
   sfx.place();
@@ -346,7 +347,7 @@ function putOnGrill(k) {
   }
   gLights.add(p.x, p.y, 30, hex('#ffb35a'), 0.5, 0.4, 0.5);
   renderSlotUi();
-  if (S.tutorial && kind === 'patty') toast('패티는 아랫면만 익어요. 적당히 익으면 뒤집어 주세요!', 3200);
+  if (S.tutorial && kind === 'patty') toast(t('toast.flipTip'), 3200);
 }
 
 // ───────── 조립대 ─────────
@@ -378,16 +379,16 @@ function addBun(k, t) {
     afterBoardChange();
     return true;
   }
-  if (board.layers.length >= MAX_LAYERS - 1) { toast('더 이상 쌓을 수 없어요! (최대 30층)'); sfx.error(); return false; }
+  if (board.layers.length >= MAX_LAYERS - 1) { toast(t('toast.max')); sfx.error(); return false; }
   board.layers.push({ k, r: 'mid', t, seed: rng.int(1, 9999), at: performance.now() / 1000 });
-  toast('중간 빵으로 넣었어요');
+  toast(t('toast.mid'));
   sfx.stack(board.layers.length);
   afterBoardChange();
   return true;
 }
 function addToBoard(L) {
-  if (!board.layers.length) { toast('먼저 빵을 깔아야 해요! 메뉴에서 빵을 골라주세요.'); sfx.error(); return false; }
-  if (board.layers.length >= MAX_LAYERS - 1) { toast('더 이상 쌓을 수 없어요! (최대 30층)'); sfx.error(); return false; }
+  if (!board.layers.length) { toast(t('toast.needBun')); sfx.error(); return false; }
+  if (board.layers.length >= MAX_LAYERS - 1) { toast(t('toast.max')); sfx.error(); return false; }
   board.layers.push({ ...L, seed: rng.int(1, 9999), at: performance.now() / 1000 });
   sfx.stack(board.layers.length);
   afterBoardChange();
@@ -395,14 +396,14 @@ function addToBoard(L) {
 }
 function afterBoardChange() {
   const n = board.layers.length + (board.lid ? 1 : 0);
-  $('#layerCount').textContent = `${n} / ${MAX_LAYERS}층`;
+  $('#layerCount').textContent = t('layers', { n, max: MAX_LAYERS });
   const lid = $('#lidInfo');
   if (!board.layers.length) {
-    lid.innerHTML = '재료 메뉴에서 <b>빵</b>을 굽거나 그대로 깔아서 시작해요';
+    lid.innerHTML = t('board.start');
   } else if (board.layers.length === 1) {
-    lid.innerHTML = `이제 패티와 토핑을 쌓아요<br>뚜껑: <b>${INGS[board.lid.k].name} (${TOAST[toastCat(board.lid.t)]})</b>`;
+    lid.innerHTML = t('board.next', { lid: `${ingName(board.lid.k)} (${toastLabel(toastCat(board.lid.t))})` });
   } else {
-    lid.innerHTML = `뚜껑: <b>${INGS[board.lid.k].name} (${TOAST[toastCat(board.lid.t)]})</b>`;
+    lid.innerHTML = t('board.lid', { lid: `${ingName(board.lid.k)} (${toastLabel(toastCat(board.lid.t))})` });
   }
   $('#serveBtn').disabled = !board.layers.length;
   $('#popBtn').disabled = !board.layers.length;
@@ -508,15 +509,15 @@ function showResult(stack, entry, price, bonus, notes, isNew) {
   m.style.setProperty('--gc', gc);
   m.querySelector('.result').style.setProperty('--gc', gc);
   $('#resNew').hidden = !isNew;
-  $('#resGrade').textContent = entry ? `${GRADES[g].name} 등급` : '미분류';
+  $('#resGrade').textContent = entry ? t('res.grade', { g: gradeName(g) }) : t('res.unknown');
   $('#resGrade').className = `grade f-gs${g}`;
   $('#resGrade').style.setProperty('--gc', gc);
-  $('#resName').textContent = entry ? entry.name : '이름 없는 샌드위치';
-  $('#resNo').textContent = entry ? `도감 ${noStr(entry)}` : '도감에 없는 조합이에요. 패티를 넣어 보세요!';
-  $('#resDesc').textContent = entry ? entry.d : '버거라고 부르기엔 뭔가 부족하다.';
+  $('#resName').textContent = entry ? nameOf(entry) : t('res.noName');
+  $('#resNo').textContent = entry ? t('res.no', { no: noStr(entry) }) : t('res.notInDex');
+  $('#resDesc').textContent = entry ? descOf(entry) : t('res.noDesc');
   $('#resNotes').innerHTML = notes.map((n) => `<li>${n}</li>`).join('');
   $('#resPrice').textContent = `+${fmt(price + bonus)}`;
-  $('#resBonus').textContent = bonus ? `첫 발견 보너스 +${fmt(bonus)}` : '';
+  $('#resBonus').textContent = bonus ? t('res.bonus', { b: fmt(bonus) }) : '';
   m.hidden = false;
   sfx.reveal(g, isNew);
   setTimeout(() => sfx.coin(), 650);
@@ -606,12 +607,12 @@ function renderPantry() {
     art.appendChild(ingIcon(k));
     card.appendChild(art);
     const nm = document.createElement('div');
-    nm.className = 'nm'; nm.textContent = ing.name;
+    nm.className = 'nm'; nm.textContent = ingName(k);
     card.appendChild(nm);
     if (ing.kind === 'bun' || ing.kind === 'patty') {
       const acts = document.createElement('div');
       acts.className = 'acts';
-      acts.innerHTML = `<button class="f-fire" data-a="grill">${icon('flame', 1)}굽기</button><button class="f-dark" data-a="raw">${ing.kind === 'bun' ? '그대로' : '생으로'}</button>`;
+      acts.innerHTML = `<button class="f-fire" data-a="grill">${icon('flame', 1)}${t('ing.grill')}</button><button class="f-dark" data-a="raw">${ing.kind === 'bun' ? t('ing.rawBun') : t('ing.rawPatty')}</button>`;
       acts.onclick = (e) => {
         const a = e.target.closest('button')?.dataset.a;
         if (!a) return;
@@ -624,7 +625,7 @@ function renderPantry() {
     } else {
       card.classList.add('tap');
       const add = document.createElement('div');
-      add.className = 'add'; add.innerHTML = `${icon('up', 1)} 눌러서 올리기`;
+      add.className = 'add'; add.innerHTML = `${icon('up', 1)} ${t('ing.tap')}`;
       card.appendChild(add);
       card.onclick = () => { audioUnlock(); addToBoard({ k }); };
     }
@@ -634,7 +635,7 @@ function renderPantry() {
   if (locked) {
     const more = document.createElement('div');
     more.className = 'ing more f-inset';
-    more.innerHTML = `${icon('lock', 3)}<span>${locked}개 더<br>상점에서 해금</span>`;
+    more.innerHTML = `${icon('lock', 3)}<span>${t('ing.more', { n: locked })}</span>`;
     more.onclick = () => switchView('shop');
     el.appendChild(more);
   }
@@ -650,9 +651,9 @@ $('#pantryTabs').addEventListener('click', (e) => {
 // ───────── 상점 ─────────
 function upgradeInfo(key) {
   const u = UPGRADES[key];
-  if (key === 'slots') { const lv = S.slots - u.start; return { lv, max: u.levels.length, cost: u.levels[lv], label: `${S.slots}칸` }; }
+  if (key === 'slots') { const lv = S.slots - u.start; return { lv, max: u.levels.length, cost: u.levels[lv], label: t('shop.slots', { n: S.slots }) }; }
   if (key === 'heat') { const lv = S.heat; return { lv, max: u.levels.length, cost: u.levels[lv], label: `×${u.mult[lv]}` }; }
-  return { lv: S.thermo ? 1 : 0, max: 1, cost: u.levels[0], label: S.thermo ? '설치됨' : '없음' };
+  return { lv: S.thermo ? 1 : 0, max: 1, cost: u.levels[0], label: S.thermo ? t('shop.installed') : t('shop.none') };
 }
 const UP_ICON = { slots: 'grate', heat: 'flame', thermo: 'thermo' };
 function renderShop() {
@@ -663,8 +664,8 @@ function renderShop() {
     const maxed = info.lv >= info.max;
     const card = document.createElement('div');
     card.className = 'card f-card';
-    card.innerHTML = `<div class="art f-inset">${icon(UP_ICON[key], 5)}</div><div class="meta"><h4>${u.name}<small>${info.label} · ${info.lv}/${info.max}단계</small></h4><p>${u.desc}</p>
-      ${maxed ? `<span class="owned">${icon('check', 2)}최대 단계</span>` : `<button class="buy f-btn ${S.coins < info.cost ? 'no' : ''}">${icon('coin', 2)}${fmt(info.cost)}</button>`}</div>`;
+    card.innerHTML = `<div class="art f-inset">${icon(UP_ICON[key], 5)}</div><div class="meta"><h4>${upName(key)}<small>${info.label} · ${t('shop.step', { lv: info.lv, max: info.max })}</small></h4><p>${upDesc(key)}</p>
+      ${maxed ? `<span class="owned">${icon('check', 2)}${t('shop.max')}</span>` : `<button class="buy f-btn ${S.coins < info.cost ? 'no' : ''}">${icon('coin', 2)}${fmt(info.cost)}</button>`}</div>`;
     const btn = card.querySelector('.buy');
     if (btn) btn.onclick = () => buyUpgrade(key);
     ug.appendChild(card);
@@ -681,9 +682,9 @@ function renderShop() {
     art.appendChild(ingIcon(k));
     const meta = document.createElement('div');
     meta.className = 'meta';
-    const kindName = { bun: '빵', patty: '패티', top: '토핑', sauce: '소스' }[ing.kind];
-    meta.innerHTML = `<h4>${ing.name}<small>${kindName}</small></h4><p>${ing.desc}</p>
-      ${owned ? `<span class="owned">${icon('check', 2)}해금됨</span>` : `<button class="buy f-btn ${S.coins < ing.cost ? 'no' : ''}">${icon('coin', 2)}${fmt(ing.cost)}</button>`}`;
+    const kindName = t(`cat1.${ing.kind}`);
+    meta.innerHTML = `<h4>${ingName(k)}<small>${kindName}</small></h4><p>${ingDesc(k)}</p>
+      ${owned ? `<span class="owned">${icon('check', 2)}${t('shop.owned')}</span>` : `<button class="buy f-btn ${S.coins < ing.cost ? 'no' : ''}">${icon('coin', 2)}${fmt(ing.cost)}</button>`}`;
     card.append(art, meta);
     const btn = meta.querySelector('.buy');
     if (btn) btn.onclick = () => buyIng(k);
@@ -691,7 +692,7 @@ function renderShop() {
   }
 }
 function spend(cost) {
-  if (S.coins < cost) { toast(`코인이 ${fmt(cost - S.coins)} 부족해요`); sfx.error(); return false; }
+  if (S.coins < cost) { toast(t('toast.noCoins', { n: fmt(cost - S.coins) })); sfx.error(); return false; }
   S.coins -= cost;
   sfx.buy();
   return true;
@@ -701,7 +702,7 @@ function buyIng(k) {
   if (!spend(INGS[k].cost)) return;
   S.unlocked[k] = 1;
   save();
-  toast(`${INGS[k].name} 해금! 재료 메뉴에서 쓸 수 있어요`);
+  toast(t('toast.unlocked', { name: ingName(k) }));
   renderShop(); renderPantry(); updateHud();
 }
 function buyUpgrade(key) {
@@ -712,7 +713,7 @@ function buyUpgrade(key) {
   if (key === 'heat') S.heat++;
   if (key === 'thermo') S.thermo = true;
   save();
-  toast(`${UPGRADES[key].name} 완료!`);
+  toast(t('toast.upgraded', { name: upName(key) }));
   renderShop(); renderSlotUi(); updateHud();
 }
 
@@ -729,8 +730,8 @@ function renderBookHead() {
   const total = CATALOG.length;
   const found = Object.keys(S.found).filter((id) => BY_ID[id]).length;
   $('#bookBar').style.width = `${(found / total) * 100}%`;
-  $('#bookSummary').textContent = `지금까지 ${fmt(S.served)}개를 만들어 ${fmt(S.earned)}코인을 벌었어요`;
-  $('#bookPct').textContent = `${fmt(found)} / ${fmt(total)}종 · ${((found / total) * 100).toFixed(1)}%`;
+  $('#bookSummary').textContent = t('book.summary', { n: fmt(S.served), c: fmt(S.earned) });
+  $('#bookPct').textContent = t('book.pct', { f: fmt(found), t: fmt(total), p: ((found / total) * 100).toFixed(1) });
   const chips = $('#gradeChips');
   chips.innerHTML = '';
   const mk = (g, label, have, all) => {
@@ -742,10 +743,10 @@ function renderBookHead() {
     c.onclick = () => { bookGrade = g; bookPage = 0; renderBook(); };
     chips.appendChild(c);
   };
-  mk(-1, '전체', found, total);
+  mk(-1, t('book.all'), found, total);
   GRADES.forEach((gr, g) => {
     const all = CATALOG.filter((e) => e.g === g);
-    mk(g, gr.name, all.filter((e) => S.found[e.id]).length, all.length);
+    mk(g, gradeName(g), all.filter((e) => S.found[e.id]).length, all.length);
   });
 }
 function renderBook() {
@@ -769,7 +770,7 @@ function renderBook() {
     if (onlyFound && !have) return false;
     if (bookPat === 'special' ? e.type !== 'special' : bookPat === 'none' ? e.type !== 'sand' : bookPat && e.pat !== bookPat) return false;
     if (bookBun && e.bun !== bookBun) return false;
-    if (q && !(have && e.name.includes(q)) && !noStr(e).includes(q)) return false;
+    if (q && !(have && nameOf(e).toLowerCase().includes(q.toLowerCase())) && !noStr(e).includes(q)) return false;
     return true;
   });
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
@@ -780,12 +781,12 @@ function renderBook() {
     el.className = `bk f-g${e.g} ${have ? '' : 'unk'}`;
     el.style.setProperty('--gc', GRADES[e.g].color);
     el.dataset.id = e.id;
-    el.innerHTML = `<div class="art"></div><div class="no">${noStr(e)}</div><div class="nm">${have ? e.name : '???'}</div><div class="gd">${GRADES[e.g].name}</div>`;
+    el.innerHTML = `<div class="art"></div><div class="no">${noStr(e)}</div><div class="nm">${have ? nameOf(e) : '???'}</div><div class="gd">${gradeName(e.g)}</div>`;
     el.onclick = () => openDetail(e);
     grid.appendChild(el);
     io.observe(el);
   }
-  if (!grid.children.length) grid.innerHTML = '<p class="hint">조건에 맞는 버거가 없어요.</p>';
+  if (!grid.children.length) grid.innerHTML = `<p class="hint">${t('book.empty')}</p>`;
   renderPager(pages, list.length);
 }
 function renderPager(pages, count) {
@@ -793,12 +794,12 @@ function renderPager(pages, count) {
     const nums = new Set([0, pages - 1]);
     for (let i = bookPage - 2; i <= bookPage + 2; i++) if (i >= 0 && i < pages) nums.add(i);
     const sorted = [...nums].sort((a, b) => a - b);
-    let html = `<button class="f-dark" data-p="${bookPage - 1}" ${bookPage === 0 ? 'disabled' : ''}>이전</button>`;
+    let html = `<button class="f-dark" data-p="${bookPage - 1}" ${bookPage === 0 ? 'disabled' : ''}>${t('prev')}</button>`;
     sorted.forEach((n, i) => {
       if (i && n - sorted[i - 1] > 1) html += '<span>…</span>';
       html += `<button class="${n === bookPage ? 'f-tabOn on' : 'f-dark'}" data-p="${n}">${n + 1}</button>`;
     });
-    html += `<button class="f-dark" data-p="${bookPage + 1}" ${bookPage >= pages - 1 ? 'disabled' : ''}>다음</button><span>${count.toLocaleString('ko-KR')}종</span>`;
+    html += `<button class="f-dark" data-p="${bookPage + 1}" ${bookPage >= pages - 1 ? 'disabled' : ''}>${t('next')}</button><span>${t('kinds', { n: fmt(count) })}</span>`;
     el.innerHTML = html;
   });
 }
@@ -830,17 +831,17 @@ function openDetail(e) {
   cv.width = src.width; cv.height = src.height;
   cv.getContext('2d').drawImage(src, 0, 0);
   const info = $('#detailInfo');
-  const gchip = `<span class="grade f-gs${e.g}" style="--gc:${GRADES[e.g].color}">${GRADES[e.g].name}</span>`;
+  const gchip = `<span class="grade f-gs${e.g}" style="--gc:${GRADES[e.g].color}">${gradeName(e.g)}</span>`;
   let html = `<div class="row2">${gchip}<span class="kv">${noStr(e)}</span></div>`;
   if (have) {
-    html += `<h3>${e.name}</h3><p class="res-desc">${e.d}</p>
-      <div class="kv">기본 가격 <b>${fmt(e.price)}</b> 코인 · 최고 판매가 <b>${fmt(have.best)}</b></div>
-      <div class="kv">만든 횟수 <b>${have.n}</b>번 · 처음 발견 <b>${new Date(have.at).toLocaleDateString('ko-KR')}</b></div>
-      <div class="hintbox f-inset"><b>${icon('book', 1)}레시피</b>${e.hint}</div>`;
+    html += `<h3>${nameOf(e)}</h3><p class="res-desc">${descOf(e)}</p>
+      <div class="kv">${t('detail.price', { p: fmt(e.price) })} · ${t('detail.best', { p: fmt(have.best) })}</div>
+      <div class="kv">${t('detail.made', { n: have.n, times: have.n === 1 ? 'time' : 'times', d: new Date(have.at).toLocaleDateString(numLocale()) })}</div>
+      <div class="hintbox f-inset"><b>${icon('book', 1)}${t('recipe')}</b>${hintOf(e)}</div>`;
   } else {
-    html += `<h3>???</h3><div class="kv">기본 가격 <b>${fmt(e.price)}</b> 코인</div>`;
-    if (hintAvailable(e)) html += `<div class="hintbox f-inset"><b>${icon('star', 1)}힌트</b>${e.hint}</div>`;
-    else html += `<div class="hintbox f-inset"><b>${icon('lock', 1)}잠긴 힌트</b>${GRADES[e.g].name} 등급 버거의 레시피는 비밀이에요.<br><button class="buy f-btn ${S.coins < hintCost(e) ? 'no' : ''}" id="buyHint">${icon('coin', 2)}${fmt(hintCost(e))} 힌트 보기</button></div>`;
+    html += `<h3>???</h3><div class="kv">${t('detail.price', { p: fmt(e.price) })}</div>`;
+    if (hintAvailable(e)) html += `<div class="hintbox f-inset"><b>${icon('star', 1)}${t('hint')}</b>${hintOf(e)}</div>`;
+    else html += `<div class="hintbox f-inset"><b>${icon('lock', 1)}${t('hint.locked')}</b>${t('hint.lockedText', { g: gradeName(e.g) })}<br><button class="buy f-btn ${S.coins < hintCost(e) ? 'no' : ''}" id="buyHint">${icon('coin', 2)}${t('hint.buy', { c: fmt(hintCost(e)) })}</button></div>`;
   }
   info.innerHTML = html;
   const hb = $('#buyHint');
@@ -917,11 +918,24 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#detailModal').hidden = true; if (!$('#resultModal').hidden) $('#resClose').click(); }
 });
 
-renderPantry();
-renderSlotUi();
-afterBoardChange();
-updateHud();
-if (S.tutorial) setTimeout(() => toast('어서 오세요! 빵을 굽고, 패티를 굽고, 쌓아서 버거를 완성해 보세요!', 4200), 400);
+// ───────── 언어 ─────────
+function applyLang() {
+  document.documentElement.lang = getLang();
+  document.title = t('title');
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll('[data-ing]').forEach((el) => { el.textContent = ingName(el.dataset.ing); });
+  $('#langBtn').textContent = getLang() === 'ko' ? 'EN' : 'KO';
+  renderPantry(); renderSlotUi(); afterBoardChange(); updateHud();
+  if (view === 'shop') renderShop();
+  if (view === 'book') renderBook();
+}
+$('#langBtn').onclick = () => { audioUnlock(); sfx.tap(); setLang(getLang() === 'ko' ? 'en' : 'ko'); applyLang(); };
+
+applyLang();
+if (S.tutorial) setTimeout(() => toast(t('toast.welcome'), 4200), 400);
 requestAnimationFrame(loop);
 
 // 디버그용 (콘솔에서 확인)

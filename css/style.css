@@ -247,7 +247,8 @@ select option { background: #2a1a10; color: var(--text); }
   .board-actions { grid-template-columns: 1fr; }
   .btn.big { font-size: 11px; padding: 6px; }
   .tray .ph { flex-direction: column; align-items: stretch; }
-  .seg button { flex: 1; padding: 1px 0; font: 11px/1.6 var(--small); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; }
+  .seg button { padding: 1px 0; font: 11px/1.6 var(--small); }
   .tray-list { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr; max-height: 460px; overflow-y: auto; overflow-x: hidden; }
   .ing .art { height: 54px; }
   .ing .art canvas { width: 85px; height: 65px; }
@@ -261,3 +262,4 @@ select option { background: #2a1a10; color: var(--text); }
   .result, .detail { grid-template-columns: 1fr; }
   .detail-art { min-height: 0; }
 }
+.sq.lang { font: 11px/1 var(--head); color: var(--text); }

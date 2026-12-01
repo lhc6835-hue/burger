@@ -1,0 +1,103 @@
+// 언어: 기본은 영어. 상단 버튼으로 한국어 전환.
+const KEY = 'burger-collector-lang';
+let lang = 'en';
+try { lang = localStorage.getItem(KEY) || 'en'; } catch (e) { /* ignore */ }
+export const getLang = () => lang;
+export function setLang(l) { lang = l; try { localStorage.setItem(KEY, l); } catch (e) { /* ignore */ } }
+export const L = (en, ko) => (lang === 'ko' ? ko : en);
+
+const D = {
+  en: {
+    title: 'Burger Collector',
+    'tab.kitchen': 'Kitchen', 'tab.shop': 'Shop', 'tab.book': 'Burgerdex',
+    'hud.coins': 'Coins', 'hud.found': 'Burgers found', 'hud.sound': 'Sound on/off', 'hud.lang': 'Language',
+    grill: 'Grill', 'grill.hint': 'Patties only cook on the bottom. Flip them!',
+    board: 'Assembly', layers: '{n} / {max} layers',
+    'board.pop': 'Remove top', 'board.clear': 'Trash it all', 'board.serve': 'Close the lid & serve',
+    'board.start': 'Start with a <b>bun</b> from the pantry. Toast it or use it raw.',
+    'board.next': 'Now stack patties and toppings.<br>Lid: <b>{lid}</b>',
+    'board.lid': 'Lid: <b>{lid}</b>',
+    pantry: 'Pantry', 'cat.bun': 'Buns', 'cat.patty': 'Patties', 'cat.top': 'Toppings', 'cat.sauce': 'Sauces',
+    'cat1.bun': 'bun', 'cat1.patty': 'patty', 'cat1.top': 'topping', 'cat1.sauce': 'sauce',
+    'ing.grill': 'Grill', 'ing.rawBun': 'As is', 'ing.rawPatty': 'Raw', 'ing.tap': 'Tap to stack',
+    'ing.more': '{n} more<br>in the shop',
+    flip: 'Flip', up: 'Stack', trash: 'Trash',
+    'legend.raw': 'Raw', 'legend.rare': 'Rare', 'legend.med': 'Medium', 'legend.well': 'Well', 'legend.burnt': 'Burnt',
+    'shop.up': 'Kitchen upgrades', 'shop.upHint': 'Bigger grill, hotter fire',
+    'shop.ing': 'Ingredient shop', 'shop.ingHint': 'Unlock once, use forever',
+    'shop.max': 'Maxed out', 'shop.owned': 'Unlocked', 'shop.step': '{lv}/{max}',
+    'shop.slots': '{n} spots', 'shop.installed': 'Installed', 'shop.none': 'None',
+    'book.title': 'Burgerdex', 'book.summary': 'You have served {n} burgers and earned {c} coins',
+    'book.pct': '{f} / {t} · {p}%', 'book.all': 'All', 'book.search': 'Search name or No.',
+    'book.only': 'Found only', 'book.patAll': 'All patties', 'book.bunAll': 'All buns', 'book.noPatty': 'No patty', 'book.special': 'Specials',
+    'book.rule': 'Burger names come from the <b>two fanciest toppings</b>, the bun, the patty type and count, and how it was cooked. Hit special conditions to unlock special burgers.',
+    'book.empty': 'No burgers match.', prev: 'Prev', next: 'Next', kinds: '{n} burgers',
+    'detail.price': 'Base price <b>{p}</b> coins', 'detail.best': 'Best sale <b>{p}</b>',
+    'detail.made': 'Made <b>{n}</b> {times} · First found <b>{d}</b>',
+    recipe: 'Recipe', hint: 'Hint', 'hint.locked': 'Locked hint',
+    'hint.lockedText': 'The recipes of {g} burgers are top secret.', 'hint.buy': '{c} for a hint',
+    'res.new': 'NEW', 'res.grade': '{g}', 'res.unknown': 'Unclassified', 'res.noName': 'Nameless Sandwich',
+    'res.no': 'Burgerdex {no}', 'res.notInDex': 'Not in the Burgerdex. Try adding a patty!',
+    'res.noDesc': 'Calling this a burger would be generous.', 'res.bonus': 'First find bonus +{b}', 'res.next': 'Make another burger',
+    'toast.full': 'The grill is full. Buy more grill space in the shop.',
+    'toast.flipTip': 'Only the bottom side cooks. Flip it when it looks right!',
+    'toast.max': 'Can\'t stack any higher! (30 layers max)',
+    'toast.mid': 'Added as a middle bun',
+    'toast.needBun': 'Start with a bun first! Pick one from the pantry.',
+    'toast.noCoins': 'You need {n} more coins',
+    'toast.unlocked': '{name} unlocked! Find it in the pantry.',
+    'toast.upgraded': '{name} upgraded!',
+    'toast.welcome': 'Welcome! Toast a bun, grill a patty, stack it up and serve your first burger!',
+    'note.golden': 'Golden buns ×{m}', 'note.bun': 'Bun condition ×{m}', 'note.uneven': 'Uneven cooking ×0.85', 'note.toppings': '{n} toppings ×{m}',
+  },
+  ko: {
+    title: '버거 컬렉터',
+    'tab.kitchen': '주방', 'tab.shop': '상점', 'tab.book': '도감',
+    'hud.coins': '코인', 'hud.found': '수집한 버거', 'hud.sound': '소리 켜기/끄기', 'hud.lang': '언어',
+    grill: '그릴', 'grill.hint': '패티는 아랫면만 익어요. 뒤집어 가며 구우세요',
+    board: '조립대', layers: '{n} / {max}층',
+    'board.pop': '하나 빼기', 'board.clear': '전부 버리기', 'board.serve': '뚜껑 덮고 완성',
+    'board.start': '재료 메뉴에서 <b>빵</b>을 굽거나 그대로 깔아서 시작해요',
+    'board.next': '이제 패티와 토핑을 쌓아요<br>뚜껑: <b>{lid}</b>',
+    'board.lid': '뚜껑: <b>{lid}</b>',
+    pantry: '재료 메뉴', 'cat.bun': '빵', 'cat.patty': '패티', 'cat.top': '토핑', 'cat.sauce': '소스',
+    'cat1.bun': '빵', 'cat1.patty': '패티', 'cat1.top': '토핑', 'cat1.sauce': '소스',
+    'ing.grill': '굽기', 'ing.rawBun': '그대로', 'ing.rawPatty': '생으로', 'ing.tap': '눌러서 올리기',
+    'ing.more': '{n}개 더<br>상점에서 해금',
+    flip: '뒤집기', up: '올리기', trash: '버리기',
+    'legend.raw': '생', 'legend.rare': '레어', 'legend.med': '미디엄', 'legend.well': '웰던', 'legend.burnt': '탄',
+    'shop.up': '주방 업그레이드', 'shop.upHint': '그릴을 넓히고 불을 세게',
+    'shop.ing': '재료 상점', 'shop.ingHint': '한 번 해금하면 메뉴에서 얼마든지 꺼내 써요',
+    'shop.max': '최대 단계', 'shop.owned': '해금됨', 'shop.step': '{lv}/{max}단계',
+    'shop.slots': '{n}칸', 'shop.installed': '설치됨', 'shop.none': '없음',
+    'book.title': '버거 도감', 'book.summary': '지금까지 {n}개를 만들어 {c}코인을 벌었어요',
+    'book.pct': '{f} / {t}종 · {p}%', 'book.all': '전체', 'book.search': '이름 또는 번호 검색',
+    'book.only': '발견한 것만', 'book.patAll': '패티 전체', 'book.bunAll': '빵 전체', 'book.noPatty': '패티 없음', 'book.special': '특수 버거',
+    'book.rule': '버거 이름은 <b>가장 귀한 토핑 두 가지</b>, 빵, 패티 종류와 장수, 굽기로 정해져요. 특별한 조건을 만족하면 특수 버거가 돼요.',
+    'book.empty': '조건에 맞는 버거가 없어요.', prev: '이전', next: '다음', kinds: '{n}종',
+    'detail.price': '기본 가격 <b>{p}</b> 코인', 'detail.best': '최고 판매가 <b>{p}</b>',
+    'detail.made': '만든 횟수 <b>{n}</b>번 · 처음 발견 <b>{d}</b>',
+    recipe: '레시피', hint: '힌트', 'hint.locked': '잠긴 힌트',
+    'hint.lockedText': '{g} 등급 버거의 레시피는 비밀이에요.', 'hint.buy': '{c} 힌트 보기',
+    'res.new': 'NEW', 'res.grade': '{g} 등급', 'res.unknown': '미분류', 'res.noName': '이름 없는 샌드위치',
+    'res.no': '도감 {no}', 'res.notInDex': '도감에 없는 조합이에요. 패티를 넣어 보세요!',
+    'res.noDesc': '버거라고 부르기엔 뭔가 부족하다.', 'res.bonus': '첫 발견 보너스 +{b}', 'res.next': '다음 버거 만들기',
+    'toast.full': '그릴이 꽉 찼어요. 상점에서 그릴을 확장할 수 있어요.',
+    'toast.flipTip': '패티는 아랫면만 익어요. 적당히 익으면 뒤집어 주세요!',
+    'toast.max': '더 이상 쌓을 수 없어요! (최대 30층)',
+    'toast.mid': '중간 빵으로 넣었어요',
+    'toast.needBun': '먼저 빵을 깔아야 해요! 메뉴에서 빵을 골라주세요.',
+    'toast.noCoins': '코인이 {n} 부족해요',
+    'toast.unlocked': '{name} 해금! 재료 메뉴에서 쓸 수 있어요',
+    'toast.upgraded': '{name} 완료!',
+    'toast.welcome': '어서 오세요! 빵을 굽고, 패티를 굽고, 쌓아서 버거를 완성해 보세요!',
+    'note.golden': '황금빛 빵 ×{m}', 'note.bun': '빵 상태 ×{m}', 'note.uneven': '고르지 않은 굽기 ×0.85', 'note.toppings': '토핑 {n}개 ×{m}',
+  },
+};
+
+export function t(key, vars) {
+  let s = (D[lang] && D[lang][key]) ?? D.en[key] ?? key;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(v);
+  return s;
+}
+export const numLocale = () => (lang === 'ko' ? 'ko-KR' : 'en-US');

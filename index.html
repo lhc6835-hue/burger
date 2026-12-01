@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>버거 컬렉터</title>
-<meta name="description" content="패티와 빵을 직접 구워 2만 5천 종의 버거를 수집하는 픽셀아트 게임">
+<title>Burger Collector</title>
+<meta name="description" content="Grill patties, toast buns and collect over 25,000 burgers in this pixel art game">
 <meta name="theme-color" content="#1d120b">
 <link rel="preload" href="fonts/Galmuri14.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/Galmuri11-Bold.woff2" as="font" type="font/woff2" crossorigin>
@@ -17,17 +17,18 @@
   <div class="top-in">
     <div class="brand">
       <canvas id="logo"></canvas>
-      <h1>버거 컬렉터</h1>
+      <h1 data-i18n="title">Burger Collector</h1>
     </div>
     <nav class="tabs" role="tablist">
-      <button class="tab f-tabOn active" data-view="kitchen" role="tab"><i class="ico i-flame" style="--s:2"></i><span>주방</span></button>
-      <button class="tab f-dark" data-view="shop" role="tab"><i class="ico i-shop" style="--s:2"></i><span>상점</span></button>
-      <button class="tab f-dark" data-view="book" role="tab"><i class="ico i-book" style="--s:2"></i><span>도감</span><b class="badge f-fire" id="bookBadge" hidden></b></button>
+      <button class="tab f-tabOn active" data-view="kitchen" role="tab"><i class="ico i-flame" style="--s:2"></i><span data-i18n="tab.kitchen">Kitchen</span></button>
+      <button class="tab f-dark" data-view="shop" role="tab"><i class="ico i-shop" style="--s:2"></i><span data-i18n="tab.shop">Shop</span></button>
+      <button class="tab f-dark" data-view="book" role="tab"><i class="ico i-book" style="--s:2"></i><span data-i18n="tab.book">Burgerdex</span><b class="badge f-fire" id="bookBadge" hidden></b></button>
     </nav>
     <div class="hud">
-      <div class="counter f-inset" title="코인"><i class="ico i-coin" style="--s:2"></i><b id="coins">0</b></div>
-      <div class="counter f-inset" title="수집한 버거"><i class="ico i-star" style="--s:2"></i><b id="found">0</b><span>/<span id="total">0</span></span></div>
-      <button class="sq f-dark" id="soundBtn" title="소리 켜기/끄기"><i class="ico i-sound" style="--s:2"></i></button>
+      <div class="counter f-inset" data-i18n-title="hud.coins" title="Coins"><i class="ico i-coin" style="--s:2"></i><b id="coins">0</b></div>
+      <div class="counter f-inset" data-i18n-title="hud.found" title="Burgers found"><i class="ico i-star" style="--s:2"></i><b id="found">0</b><span>/<span id="total">0</span></span></div>
+      <button class="sq f-dark lang" id="langBtn" data-i18n-title="hud.lang" title="Language">KO</button>
+      <button class="sq f-dark" id="soundBtn" data-i18n-title="hud.sound" title="Sound on/off"><i class="ico i-sound" style="--s:2"></i></button>
     </div>
   </div>
 </header>
@@ -38,43 +39,43 @@
     <div class="k-top">
       <div class="panel f-panel grill-panel">
         <div class="ph">
-          <h2>그릴</h2>
-          <span class="hint" id="grillHint">패티는 아랫면만 익어요. 뒤집어 가며 구우세요</span>
+          <h2 data-i18n="grill">Grill</h2>
+          <span class="hint" id="grillHint" data-i18n="grill.hint">Patties only cook on the bottom. Flip them!</span>
         </div>
         <div class="stage f-well grill-stage">
           <canvas id="grill"></canvas>
           <div class="slot-ui" id="slotUi"></div>
         </div>
         <div class="legend">
-          <span style="--c:#d0566a">생</span><span style="--c:#b06a50">레어</span><span style="--c:#8a5a33">미디엄</span><span style="--c:#5f3d24">웰던</span><span style="--c:#2b221d">탄</span>
+          <span style="--c:#d0566a" data-i18n="legend.raw">Raw</span><span style="--c:#b06a50" data-i18n="legend.rare">Rare</span><span style="--c:#8a5a33" data-i18n="legend.med">Medium</span><span style="--c:#5f3d24" data-i18n="legend.well">Well</span><span style="--c:#2b221d" data-i18n="legend.burnt">Burnt</span>
         </div>
       </div>
 
       <div class="panel f-panel board-panel">
         <div class="ph">
-          <h2>조립대</h2>
-          <span class="hint" id="layerCount">0 / 30층</span>
+          <h2 data-i18n="board">Assembly</h2>
+          <span class="hint" id="layerCount"></span>
         </div>
         <p class="guide" id="lidInfo"></p>
         <div class="stage f-well board-stage">
           <canvas id="board"></canvas>
         </div>
         <div class="board-actions">
-          <button class="btn f-dark" id="popBtn">하나 빼기</button>
-          <button class="btn f-dark" id="clearBtn">전부 버리기</button>
-          <button class="btn big f-btn" id="serveBtn">뚜껑 덮고 완성</button>
+          <button class="btn f-dark" id="popBtn" data-i18n="board.pop">Remove top</button>
+          <button class="btn f-dark" id="clearBtn" data-i18n="board.clear">Trash it all</button>
+          <button class="btn big f-btn" id="serveBtn" data-i18n="board.serve">Close the lid &amp; serve</button>
         </div>
       </div>
     </div>
 
     <div class="panel f-panel tray">
       <div class="ph">
-        <h2>재료 메뉴</h2>
+        <h2 data-i18n="pantry">Pantry</h2>
         <div class="seg" id="pantryTabs">
-          <button data-cat="bun" class="f-tabOn on">빵</button>
-          <button data-cat="patty" class="f-dark">패티</button>
-          <button data-cat="top" class="f-dark">토핑</button>
-          <button data-cat="sauce" class="f-dark">소스</button>
+          <button data-cat="bun" class="f-tabOn on" data-i18n="cat.bun">Buns</button>
+          <button data-cat="patty" class="f-dark" data-i18n="cat.patty">Patties</button>
+          <button data-cat="top" class="f-dark" data-i18n="cat.top">Toppings</button>
+          <button data-cat="sauce" class="f-dark" data-i18n="cat.sauce">Sauces</button>
         </div>
       </div>
       <div class="tray-list" id="pantry"></div>
@@ -84,11 +85,11 @@
   <!-- 상점 -->
   <section class="view shop" id="view-shop">
     <div class="panel f-panel">
-      <div class="ph"><h2>주방 업그레이드</h2><span class="hint">그릴을 넓히고 불을 세게</span></div>
+      <div class="ph"><h2 data-i18n="shop.up">Kitchen upgrades</h2><span class="hint" data-i18n="shop.upHint">Bigger grill, hotter fire</span></div>
       <div class="shop-grid" id="upgrades"></div>
     </div>
     <div class="panel f-panel">
-      <div class="ph"><h2>재료 상점</h2><span class="hint">한 번 해금하면 메뉴에서 얼마든지 꺼내 써요</span></div>
+      <div class="ph"><h2 data-i18n="shop.ing">Ingredient shop</h2><span class="hint" data-i18n="shop.ingHint">Unlock once, use forever</span></div>
       <div class="shop-grid" id="shopItems"></div>
     </div>
   </section>
@@ -97,21 +98,21 @@
   <section class="view book" id="view-book">
     <div class="panel f-panel book-head">
       <div class="ph">
-        <h2>버거 도감</h2>
+        <h2 data-i18n="book.title">Burgerdex</h2>
         <span class="hint" id="bookSummary"></span>
       </div>
       <div class="progress f-inset"><div class="bar" id="bookBar"></div><span id="bookPct"></span></div>
       <div class="book-tools">
         <div class="chips" id="gradeChips"></div>
         <div class="row">
-          <select class="f-inset" id="fPat"><option value="">패티 전체</option><option value="beef">소고기</option><option value="chicken">치킨</option><option value="wagyu">와규</option><option value="none">패티 없음</option><option value="special">특수 버거</option></select>
-          <select class="f-inset" id="fBun"><option value="">빵 전체</option><option value="sesame">참깨번</option><option value="brioche">브리오슈번</option><option value="squid">먹물번</option><option value="pretzel">프레첼번</option></select>
-          <input class="f-inset" type="search" id="bookSearch" placeholder="이름 검색">
-          <label class="check"><input type="checkbox" id="onlyFound"><span class="box f-inset"><i class="ico i-check" style="--s:2"></i></span>발견한 것만</label>
+          <select class="f-inset" id="fPat"><option value="" data-i18n="book.patAll">All patties</option><option value="beef" data-ing="beef">Beef</option><option value="chicken" data-ing="chicken">Chicken</option><option value="wagyu" data-ing="wagyu">Wagyu</option><option value="none" data-i18n="book.noPatty">No patty</option><option value="special" data-i18n="book.special">Specials</option></select>
+          <select class="f-inset" id="fBun"><option value="" data-i18n="book.bunAll">All buns</option><option value="sesame" data-ing="sesame">Sesame Bun</option><option value="brioche" data-ing="brioche">Brioche Bun</option><option value="squid" data-ing="squid">Squid Ink Bun</option><option value="pretzel" data-ing="pretzel">Pretzel Bun</option></select>
+          <input class="f-inset" type="search" id="bookSearch" data-i18n-ph="book.search" placeholder="Search name or No.">
+          <label class="check"><input type="checkbox" id="onlyFound"><span class="box f-inset"><i class="ico i-check" style="--s:2"></i></span><span data-i18n="book.only">Found only</span></label>
         </div>
       </div>
     </div>
-    <p class="rule hint">버거 이름은 <b>가장 귀한 토핑 두 가지</b>, 빵, 패티 종류와 장수, 굽기로 정해져요. 특별한 조건을 만족하면 특수 버거가 돼요.</p>
+    <p class="rule hint" data-i18n-html="book.rule"></p>
     <div class="pager" data-pager></div>
     <div class="book-grid" id="bookGrid"></div>
     <div class="pager" data-pager></div>
@@ -124,7 +125,7 @@
     <div class="result-stage f-well"><canvas id="resultCanvas"></canvas></div>
     <div class="result-info">
       <div class="tags">
-        <span class="new f-btn" id="resNew"><i class="ico i-star" style="--s:2"></i>NEW</span>
+        <span class="new f-btn" id="resNew"><i class="ico i-star" style="--s:2"></i><span data-i18n="res.new">NEW</span></span>
         <span class="grade" id="resGrade"></span>
       </div>
       <h3 id="resName"></h3>
@@ -132,7 +133,7 @@
       <p class="res-desc" id="resDesc"></p>
       <ul class="res-notes" id="resNotes"></ul>
       <div class="res-price f-inset"><i class="ico i-coin" style="--s:3"></i><b id="resPrice"></b><small id="resBonus"></small></div>
-      <button class="btn big f-btn" id="resClose">다음 버거 만들기</button>
+      <button class="btn big f-btn" id="resClose" data-i18n="res.next">Make another burger</button>
     </div>
   </div>
 </div>
@@ -140,7 +141,7 @@
 <!-- 도감 상세 -->
 <div class="modal" id="detailModal" hidden>
   <div class="modal-card f-gold detail">
-    <button class="sq f-dark close" id="detailClose" aria-label="닫기"><i class="ico i-x" style="--s:2"></i></button>
+    <button class="sq f-dark close" id="detailClose" aria-label="Close"><i class="ico i-x" style="--s:2"></i></button>
     <div class="detail-art f-well"><canvas id="detailCanvas"></canvas></div>
     <div class="detail-info" id="detailInfo"></div>
   </div>
