@@ -4,111 +4,108 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>버거 컬렉터</title>
-<meta name="description" content="패티와 빵을 직접 구워 600종의 버거를 수집하는 게임">
-<meta name="theme-color" content="#1c120d">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍔</text></svg>">
-<link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<meta name="description" content="패티와 빵을 직접 구워 600종의 버거를 수집하는 픽셀아트 게임">
+<meta name="theme-color" content="#1d120b">
+<link rel="preload" href="fonts/Galmuri14.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Galmuri11-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div class="bg" aria-hidden="true"><div class="bg-glow g1"></div><div class="bg-glow g2"></div><div class="bg-glow g3"></div></div>
+<div class="bg" aria-hidden="true"></div>
 
 <header class="top">
-  <div class="brand">
-    <canvas id="logo" class="pix"></canvas>
-    <div>
+  <div class="top-in">
+    <div class="brand">
+      <canvas id="logo"></canvas>
       <h1>버거 컬렉터</h1>
-      <p class="sub">굽고, 쌓고, 수집하자</p>
     </div>
-  </div>
-  <nav class="tabs" role="tablist">
-    <button class="tab active" data-view="kitchen" role="tab"><span class="ti">🔥</span>주방</button>
-    <button class="tab" data-view="shop" role="tab"><span class="ti">🛒</span>상점</button>
-    <button class="tab" data-view="book" role="tab"><span class="ti">📖</span>도감<span class="badge" id="bookBadge" hidden></span></button>
-  </nav>
-  <div class="stats">
-    <div class="pill coin" title="코인"><span class="coin-ico"></span><b id="coins">0</b></div>
-    <div class="pill prog" title="수집 현황"><b id="found">0</b><span>/<span id="total">0</span></span></div>
-    <button class="icon-btn" id="soundBtn" title="소리 켜기/끄기">🔊</button>
+    <nav class="tabs" role="tablist">
+      <button class="tab f-tabOn active" data-view="kitchen" role="tab"><i class="ico i-flame" style="--s:2"></i><span>주방</span></button>
+      <button class="tab f-dark" data-view="shop" role="tab"><i class="ico i-shop" style="--s:2"></i><span>상점</span></button>
+      <button class="tab f-dark" data-view="book" role="tab"><i class="ico i-book" style="--s:2"></i><span>도감</span><b class="badge f-fire" id="bookBadge" hidden></b></button>
+    </nav>
+    <div class="hud">
+      <div class="counter f-inset" title="코인"><i class="ico i-coin" style="--s:2"></i><b id="coins">0</b></div>
+      <div class="counter f-inset" title="수집한 버거"><i class="ico i-star" style="--s:2"></i><b id="found">0</b><span>/<span id="total">0</span></span></div>
+      <button class="sq f-dark" id="soundBtn" title="소리 켜기/끄기"><i class="ico i-sound" style="--s:2"></i></button>
+    </div>
   </div>
 </header>
 
 <main>
   <!-- 주방 -->
   <section class="view kitchen active" id="view-kitchen">
-    <div class="panel pantry">
-      <div class="panel-head">
-        <h2>재료 메뉴</h2>
-        <div class="seg" id="pantryTabs">
-          <button data-cat="bun" class="on">빵</button>
-          <button data-cat="patty">패티</button>
-          <button data-cat="top">토핑</button>
-          <button data-cat="sauce">소스</button>
+    <div class="k-top">
+      <div class="panel f-panel grill-panel">
+        <div class="ph">
+          <h2>그릴</h2>
+          <span class="hint" id="grillHint">패티는 아랫면만 익어요. 뒤집어 가며 구우세요</span>
+        </div>
+        <div class="stage f-well grill-stage">
+          <canvas id="grill"></canvas>
+          <div class="slot-ui" id="slotUi"></div>
+        </div>
+        <div class="legend">
+          <span style="--c:#d0566a">생</span><span style="--c:#b06a50">레어</span><span style="--c:#8a5a33">미디엄</span><span style="--c:#5f3d24">웰던</span><span style="--c:#2b221d">탄</span>
         </div>
       </div>
-      <div class="pantry-list" id="pantry"></div>
+
+      <div class="panel f-panel board-panel">
+        <div class="ph">
+          <h2>조립대</h2>
+          <span class="hint" id="layerCount">0 / 30층</span>
+        </div>
+        <p class="guide" id="lidInfo"></p>
+        <div class="stage f-well board-stage">
+          <canvas id="board"></canvas>
+        </div>
+        <div class="board-actions">
+          <button class="btn f-dark" id="popBtn">하나 빼기</button>
+          <button class="btn f-dark" id="clearBtn">전부 버리기</button>
+          <button class="btn big f-btn" id="serveBtn">뚜껑 덮고 완성</button>
+        </div>
+      </div>
     </div>
 
-    <div class="panel grill-panel">
-      <div class="panel-head">
-        <h2>그릴</h2>
-        <span class="hint" id="grillHint">패티는 양면을 뒤집어 가며 구워요</span>
+    <div class="panel f-panel tray">
+      <div class="ph">
+        <h2>재료 메뉴</h2>
+        <div class="seg" id="pantryTabs">
+          <button data-cat="bun" class="f-tabOn on">빵</button>
+          <button data-cat="patty" class="f-dark">패티</button>
+          <button data-cat="top" class="f-dark">토핑</button>
+          <button data-cat="sauce" class="f-dark">소스</button>
+        </div>
       </div>
-      <div class="grill-stage">
-        <div class="hood"></div>
-        <canvas id="grill" class="pix"></canvas>
-        <div class="slot-ui" id="slotUi"></div>
-      </div>
-      <div class="doneness-legend">
-        <span style="--c:#d0566a">생</span><span style="--c:#b06a50">레어</span><span style="--c:#8a5a33">미디엄</span><span style="--c:#5f3d24">웰던</span><span style="--c:#2b221d">탄</span>
-      </div>
-    </div>
-
-    <div class="panel board-panel">
-      <div class="panel-head">
-        <h2>조립대</h2>
-        <span class="hint" id="layerCount">0 / 30층</span>
-      </div>
-      <div class="board-stage">
-        <canvas id="board" class="pix"></canvas>
-        <div class="lid" id="lidInfo"></div>
-      </div>
-      <div class="board-actions">
-        <button class="btn ghost" id="popBtn">하나 빼기</button>
-        <button class="btn ghost" id="clearBtn">전부 버리기</button>
-        <button class="btn primary" id="serveBtn">뚜껑 덮고 완성</button>
-      </div>
+      <div class="tray-list" id="pantry"></div>
     </div>
   </section>
 
   <!-- 상점 -->
   <section class="view shop" id="view-shop">
-    <div class="shop-hero">
-      <div>
-        <h2>상점</h2>
-        <p>새 재료를 해금하면 메뉴에서 얼마든지 꺼내 쓸 수 있어요.</p>
-      </div>
+    <div class="panel f-panel">
+      <div class="ph"><h2>주방 업그레이드</h2><span class="hint">그릴을 넓히고 불을 세게</span></div>
+      <div class="shop-grid" id="upgrades"></div>
     </div>
-    <h3 class="sec-title">주방 업그레이드</h3>
-    <div class="shop-grid" id="upgrades"></div>
-    <h3 class="sec-title">재료</h3>
-    <div class="shop-grid" id="shopItems"></div>
+    <div class="panel f-panel">
+      <div class="ph"><h2>재료 상점</h2><span class="hint">한 번 해금하면 메뉴에서 얼마든지 꺼내 써요</span></div>
+      <div class="shop-grid" id="shopItems"></div>
+    </div>
   </section>
 
   <!-- 도감 -->
   <section class="view book" id="view-book">
-    <div class="book-head">
-      <div class="book-title">
+    <div class="panel f-panel book-head">
+      <div class="ph">
         <h2>버거 도감</h2>
-        <div class="progress"><div class="bar" id="bookBar"></div></div>
-        <p id="bookSummary"></p>
+        <span class="hint" id="bookSummary"></span>
       </div>
+      <div class="progress f-inset"><div class="bar" id="bookBar"></div><span id="bookPct"></span></div>
       <div class="book-tools">
         <div class="chips" id="gradeChips"></div>
         <div class="row">
-          <input type="search" id="bookSearch" placeholder="이름 검색">
-          <label class="check"><input type="checkbox" id="onlyFound"> 발견한 것만</label>
+          <input class="f-inset" type="search" id="bookSearch" placeholder="이름 검색">
+          <label class="check"><input type="checkbox" id="onlyFound"><span class="box f-inset"><i class="ico i-check" style="--s:2"></i></span>발견한 것만</label>
         </div>
       </div>
     </div>
@@ -118,26 +115,28 @@
 
 <!-- 결과 -->
 <div class="modal" id="resultModal" hidden>
-  <div class="modal-card result">
-    <div class="result-stage"><canvas id="resultCanvas" class="pix"></canvas></div>
+  <div class="modal-card f-gold result">
+    <div class="result-stage f-well"><canvas id="resultCanvas"></canvas></div>
     <div class="result-info">
-      <div class="new-badge" id="resNew">NEW!</div>
-      <div class="grade-chip" id="resGrade"></div>
+      <div class="tags">
+        <span class="new f-btn" id="resNew"><i class="ico i-star" style="--s:2"></i>NEW</span>
+        <span class="grade" id="resGrade"></span>
+      </div>
       <h3 id="resName"></h3>
       <p class="res-no" id="resNo"></p>
       <p class="res-desc" id="resDesc"></p>
       <ul class="res-notes" id="resNotes"></ul>
-      <div class="res-price"><span class="coin-ico"></span><b id="resPrice"></b></div>
-      <button class="btn primary wide" id="resClose">다음 버거 만들기</button>
+      <div class="res-price f-inset"><i class="ico i-coin" style="--s:3"></i><b id="resPrice"></b><small id="resBonus"></small></div>
+      <button class="btn big f-btn" id="resClose">다음 버거 만들기</button>
     </div>
   </div>
 </div>
 
 <!-- 도감 상세 -->
 <div class="modal" id="detailModal" hidden>
-  <div class="modal-card detail">
-    <button class="x" id="detailClose" aria-label="닫기">✕</button>
-    <div class="detail-art"><canvas id="detailCanvas" class="pix"></canvas></div>
+  <div class="modal-card f-gold detail">
+    <button class="sq f-dark close" id="detailClose" aria-label="닫기"><i class="ico i-x" style="--s:2"></i></button>
+    <div class="detail-art f-well"><canvas id="detailCanvas"></canvas></div>
     <div class="detail-info" id="detailInfo"></div>
   </div>
 </div>
