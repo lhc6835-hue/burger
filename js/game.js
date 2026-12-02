@@ -1,6 +1,6 @@
 import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pickStep, shade, TAU, frameToCanvas } from './engine.js';
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
-import { topProfile, scatterLayout, layerAdvance, drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
+import { topProfile, shiftedProfile, settleStack, drawLayerG, drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
 import { motionOf, layerPose, kickAt, drawPosed, drawPieces, bottlePath, totalTime, cheeseBend, cheeseMelt } from './motion.js';
 import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, PATTY_MAX, DONE_CUT, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, subOf, descOf, hintOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
@@ -564,6 +564,7 @@ function drawBoard(time) {
   // 각 층의 자세와 기본 위치
   // 위층은 아래층이 내려앉은 뒤에만 닿는다 (빨리 연타해도 허공에 착지하지 않게)
   let prevLand = -Infinity;
+  settleStack(board.layers);
   const items = board.layers.map((L) => {
     const kind = INGS[L.k].kind, M = motionOf(L, kind);
     const T = totalTime(M);
@@ -574,7 +575,7 @@ function drawBoard(time) {
   });
   const base = [];
   let acc = PLATE_Y;
-  items.forEach((it, i) => { base.push(acc); acc -= layerAdvance(it.L, items[i - 1] && items[i - 1].L); });
+  for (const it of items) { base.push(acc); acc -= it.h; }
   // 착지 충격으로 아래 버거가 젤리처럼 눌림 (바닥은 고정, 위로 갈수록 더 많이 움직임)
   const dip = items.map(() => 0);
   items.forEach((it, i) => {
@@ -590,11 +591,10 @@ function drawBoard(time) {
     if (M.pieces) {
       // 조각마다 따로 떨어진다
       const settledAll = L.landed && L.piecesSettled;
-      const Lu = { ...L, under: i > 0 ? topProfile(items[i - 1].L, 44) : null };
-      if (settledAll) drawLayer(f, Lu, BC, Math.round(yb), 44, time);
+      const Lu = { ...L, under: i > 0 ? shiftedProfile(items[i - 1].L, 44) : null };
+      if (settledAll) drawLayerG(f, Lu, BC, Math.round(yb), 44, time, 1);
       else {
-        const n = scatterLayout(L, 44).pieces.length;
-        const r = drawPieces(f, (sf, ax, ay, only) => drawLayer(sf, { ...Lu, only }, ax, ay, 44, time), BC, yb, L, M, it.t, n);
+        const r = drawPieces(f, (sf, ax, ay) => drawLayerG(sf, Lu, ax, ay, 44, time, 1), BC, yb, L, M, it.t);
         L.kick = r.kick;
         for (const x of r.landed) onPieceLand(L, M, x, yb - h, i);
         if (r.all) L.landed = true;
@@ -612,9 +612,11 @@ function drawBoard(time) {
       const w = 6 + 16 * pose.fall, a = 0.32 * pose.fall;
       for (let x = -w; x <= w; x++) f.blend(BC + x, Math.round(yb) - 1, 0x000000, a * (1 - Math.abs(x) / (w + 1)));
     }
-    const Ld = M.melt ? { ...L, melt: cheeseMelt(M, pose), bend: cheeseBend(pose), under: i > 0 ? topProfile(items[i - 1].L, 44) : null } : L;
-    if (pose.settled && (pose.reveal == null || pose.reveal >= 1)) drawLayer(f, Ld, BC, Math.round(yb), 44, time);
-    else drawPosed(f, (sf, ax, ay) => drawLayer(sf, Ld, ax, ay, 44, time), BC, yb, pose, pose.reveal ?? 1);
+    const under = i > 0 ? shiftedProfile(items[i - 1].L, 44) : null;
+    const Ld = M.melt ? { ...L, melt: cheeseMelt(M, pose), bend: cheeseBend(pose), under } : { ...L, under };
+    const sag = pose.landed ? clamp(cheeseBend(pose), 0, 1.3) : 0; // 닿은 뒤 처짐이 탄성 있게 자리 잡음
+    if (pose.settled && (pose.reveal == null || pose.reveal >= 1)) drawLayerG(f, Ld, BC, Math.round(yb), 44, time, 1);
+    else drawPosed(f, (sf, ax, ay) => drawLayerG(sf, Ld, ax, ay, 44, time, sag), BC, yb, pose, pose.reveal ?? 1);
     if (M.drizzle) drawSauceBottle(f, L, M, pose, yb - h, now);
     // 뜨거운 패티에서 김
     const age = now - L.at;
@@ -1347,10 +1349,10 @@ let titleOpen = true, titleT = 0, titleShown = false;
 const TW = 128, TH = 112, TPLATE = 98;
 const titleScr = new Screen($('#titleCanvas'), TW, TH);
 const tParts = new Particles(new Rng(3));
-const TITLE_STACK = [
+const TITLE_STACK = settleStack([
   { k: 'sesame', r: 'bot', t: 0.35 }, { k: 'beef', a: 0.47, b: 0.47 }, { k: 'cheddar' },
   { k: 'tomato' }, { k: 'lettuce' }, { k: 'sesame', r: 'top', t: 0.4 },
-].map((L, i) => ({ ...L, seed: 40 + i * 13, at: 0.35 + i * 0.38 + (i === 5 ? 0.25 : 0) }));
+].map((L, i) => ({ ...L, seed: 40 + i * 13, at: 0.35 + i * 0.38 + (i === 5 ? 0.25 : 0) })));
 function drawTitle(dt) {
   titleT += dt;
   const f = titleScr.f;
@@ -1368,15 +1370,18 @@ function drawTitle(dt) {
   });
   TITLE_STACK.forEach((L, i) => {
     const kind = INGS[L.k].kind, M = motionOf(L, kind), tt = titleT - L.at;
+    const h = layerH(L);
     const yb = acc + dip * (i / TITLE_STACK.length);
-    acc -= layerAdvance(L, TITLE_STACK[i - 1]);
+    acc -= h;
     if (tt < 0) return;
-    if (M.pieces) drawPieces(f, (sf, ax, ay, only) => drawLayer(sf, { ...L, only, under: i > 0 ? topProfile(TITLE_STACK[i - 1], 46) : null }, ax, ay, 46, titleT), TW / 2, yb, L, M, tt, scatterLayout(L, 46).pieces.length);
+    const tu = i > 0 ? shiftedProfile(TITLE_STACK[i - 1], 46) : null;
+    if (M.pieces) drawPieces(f, (sf, ax, ay) => drawLayerG(sf, { ...L, under: tu }, ax, ay, 46, titleT, 1), TW / 2, yb, L, M, tt);
     else {
       const pose = layerPose(M, tt);
-      const Ld = M.melt ? { ...L, melt: cheeseMelt(M, pose), bend: cheeseBend(pose), under: i > 0 ? topProfile(TITLE_STACK[i - 1], 46) : null } : L;
-      if (pose.settled) drawLayer(f, Ld, TW / 2, Math.round(yb), 46, titleT);
-      else drawPosed(f, (sf, ax, ay) => drawLayer(sf, Ld, ax, ay, 46, titleT), TW / 2, yb, pose);
+      const Ld = M.melt ? { ...L, melt: cheeseMelt(M, pose), bend: cheeseBend(pose), under: tu } : { ...L, under: tu };
+      const sag = pose.landed ? clamp(cheeseBend(pose), 0, 1.3) : 0;
+      if (pose.settled) drawLayerG(f, Ld, TW / 2, Math.round(yb), 46, titleT, 1);
+      else drawPosed(f, (sf, ax, ay) => drawLayerG(sf, Ld, ax, ay, 46, titleT, sag), TW / 2, yb, pose);
     }
   });
   if (!titleShown && titleT > lidT) {
@@ -1512,4 +1517,4 @@ applyLang();
 requestAnimationFrame(loop);
 
 // 디버그용 (콘솔에서 확인)
-window.__burger = { S, CATALOG, classify, grill };
+window.__burger = { S, CATALOG, classify, grill, board };

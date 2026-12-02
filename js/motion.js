@@ -127,21 +127,39 @@ function piecePlan(L, M, i, n) {
   };
 }
 
-// 조각마다 따로 떨어뜨린다. draw(sf, ax, ay, i)는 i번째 조각만 그린다.
-// 반환: { landed: 새로 착지한 조각들의 화면 x, all: 전부 내려앉았는지, kick: 아래 버거 충격 }
-export function drawPieces(f, draw, cx, yb, L, M, t, n) {
+// 조각마다 따로 떨어뜨린다. 반환: { landed: 새로 착지한 조각들의 화면 x, all: 전부 내려앉았는지, kick: 아래 버거 충격 }
+export function drawPieces(f, draw, cx, yb, L, M, t) {
+  scratch.clear();
+  draw(scratch, AX, AY);
+  const full = bounds();
   const out = { landed: [], all: true, settled: true, kick: 0 };
+  if (!full) return out;
+  const n = M.pieces;
+  // 빈 세로줄로 조각 나누기 (붙어 있는 재료는 균등하게)
+  let segs = [];
+  if (!M.even) {
+    let run = null;
+    for (let x = full.x0; x <= full.x1 + 1; x++) {
+      let any = false;
+      if (x <= full.x1) for (let y = 0; y < SH; y++) if (scratch.c[(y * SW + x) * 4 + 3]) { any = true; break; }
+      if (any && run == null) run = x;
+      if (!any && run != null) { segs.push([run, x - 1]); run = null; }
+    }
+  }
+  if (segs.length !== n) {
+    segs = [];
+    const w = (full.x1 - full.x0 + 1) / n;
+    for (let i = 0; i < n; i++) segs.push([Math.round(full.x0 + i * w), Math.round(full.x0 + (i + 1) * w) - 1]);
+  }
   L.pl = L.pl || 0;
-  for (let i = 0; i < n; i++) {
+  segs.forEach(([a, b], i) => {
     const plan = piecePlan(L, M, i, n);
     const tt = t - plan.delay;
-    if (tt < 0) { out.all = false; out.settled = false; continue; }
-    scratch.clear();
-    draw(scratch, AX, AY, i);
-    const r = bounds();
-    if (!r) continue;
+    if (tt < 0) { out.all = false; out.settled = false; return; }
     const pose = layerPose(plan.M, tt);
-    const pcx = (r.x0 + r.x1 + 1) / 2;
+    const r = bounds(a, b);
+    if (!r) return;
+    const pcx = (a + b + 1) / 2;
     let { sx, sy, dx, dy } = pose;
     if (!pose.landed) {
       const p = pose.fall;
@@ -156,7 +174,7 @@ export function drawPieces(f, draw, cx, yb, L, M, t, n) {
     if (!pose.settled) out.settled = false;
     out.kick += kickAt({ kick: M.kick / n * 1.6 }, pose.s);
     blit(f, r, pcx, cx + (pcx - AX) + dx, yb + dy, sx, sy);
-  }
+  });
   return out;
 }
 

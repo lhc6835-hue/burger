@@ -1,5 +1,5 @@
 // 재료 스프라이트를 코드로 직접 그린다. 좌상단 광원, 딱 떨어지는 램프 단계, 1px 디테일.
-import { H, hex, hash2, clamp, mix, shade, rampAt, pickStep, lerp, TAU, Frame, Rng, frameToCanvas } from './engine.js';
+import { H, hex, hash2, clamp, mix, shade, rampAt, pickStep, lerp, TAU, Frame, frameToCanvas } from './engine.js';
 import { INGS } from './data.js';
 
 // ── 팔레트 (어두움 → 밝음) ──
@@ -106,113 +106,7 @@ const HEIGHT = {
   jalapeno: 2, avocado: 3, pineapple: 3, onionring: 4, kimchi: 3, truffle: 2, gold: 1,
   ketchup: 1, mustard: 1, mayo: 1, bbq: 1, sriracha: 1,
 };
-export const layerH = (L) => (L.r ? HEIGHT[L.r] : SCATTER[L.k] ? scatterLayout(L, 44).h : HEIGHT[L.k]);
-
-// ── 흩뿌림 재료: 조각 개수, 크기, 위치가 넣을 때마다 달라지고, 겹친 조각은 옆 조각 위에 얹힌다 ──
-// n: 조각 개수 범위, pw: 조각 기본 너비(44px 기준), h: 조각 두께
-const SCATTER = {
-  tomato: { n: [2, 3], pw: 13, h: 3 },
-  onion: { n: [3, 5], pw: 9, h: 2 },
-  pickle: { n: [2, 4], pw: 10, h: 2 },
-  mushroom: { n: [2, 4], pw: 11, h: 3 },
-  jalapeno: { n: [3, 6], pw: 7, h: 2 },
-  avocado: { n: [2, 4], pw: 12, h: 3 },
-  truffle: { n: [3, 5], pw: 8, h: 2 },
-};
-export const isScatter = (k) => !!SCATTER[k];
-const layoutCache = new Map();
-export function scatterLayout(L, w) {
-  const key = `${L.k}|${L.seed || 1}|${w}`;
-  let lay = layoutCache.get(key);
-  if (lay) return lay;
-  const S = SCATTER[L.k], hw = w / 2, sc = w / 44;
-  const r = new Rng(((L.seed || 1) * 2654435761) >>> 0 ^ L.k.length * 977);
-  const n = S.n[0] + Math.floor(r.next() * (S.n[1] - S.n[0] + 1));
-  const slot = (w + 2) / n;
-  const pieces = [];
-  for (let i = 0; i < n; i++) {
-    const pw = Math.max(4, Math.round(S.pw * sc * (0.78 + 0.45 * r.next())));
-    let pcx = -hw - 1 + slot * (i + 0.5) + (r.next() - 0.5) * slot * 0.6;
-    pcx = clamp(pcx, -hw - 2 + pw / 2, hw + 2 - pw / 2);
-    const ph = S.h - (S.h > 2 && r.next() < 0.25 ? 1 : 0);
-    pieces.push({ pcx: Math.round(pcx), pw, ph, z: r.next() });
-  }
-  // 그리는 순서를 섞고, 앞서 놓인 조각과 많이 겹치면 그 위에 얹힌다
-  pieces.sort((a, b) => a.z - b.z);
-  pieces.forEach((p, i) => {
-    p.i = i; p.raise = 0;
-    for (let j = 0; j < i; j++) {
-      const q = pieces[j];
-      const ov = Math.min(p.pcx + p.pw / 2, q.pcx + q.pw / 2) - Math.max(p.pcx - p.pw / 2, q.pcx - q.pw / 2);
-      if (ov > Math.min(p.pw, q.pw) * 0.3) p.raise = Math.max(p.raise, q.raise + 1);
-    }
-    p.raise = Math.min(1, p.raise);
-  });
-  lay = { pieces, h: S.h + (pieces.some((p) => p.raise) ? 1 : 0) };
-  if (layoutCache.size > 2000) layoutCache.clear();
-  layoutCache.set(key, lay);
-  return lay;
-}
-// 조각 하나 그리기 (가운데 pcx, 바닥 yb, 너비 pw, 두께 ph)
-const PIECE = {
-  tomato(f, pcx, yb, pw, ph, s) {
-    const top = yb - ph;
-    slab(f, pcx, yb, pw, ph, P.tomato, { round: 1, seed: s, base: 2.6, ly: 2.2,
-      fn: (x, y) => (y === top + 1 && hash2(x, 7, s) < 0.22 ? hex('#ffd36a') : undefined) });
-  },
-  onion(f, pcx, yb, pw, ph, s) {
-    const x0 = Math.round(pcx - pw / 2), top = yb - ph;
-    for (let x = x0; x < x0 + pw; x++) {
-      const e = x === x0 || x === x0 + pw - 1;
-      f.px(x, top, e ? P.onion[1] : P.onion[3]);
-      f.px(x, top + 1, e ? P.onion[0] : (x - x0 + s) % 3 === 1 ? P.onion[4] : P.onion[2]);
-    }
-  },
-  pickle(f, pcx, yb, pw, ph, s) {
-    const top = yb - ph;
-    slab(f, pcx, yb, pw, ph, P.pickle, { seed: s, base: 2.8, ly: 1.6,
-      fn: (x, y, u) => (y === top && Math.abs(u - 0.5) < 0.2 ? P.pickle[4] : undefined) });
-  },
-  mushroom(f, pcx, yb, pw, ph, s) {
-    const top = yb - ph;
-    slab(f, pcx, yb, pw, ph, P.mushroom, { round: 2, roundBot: false, seed: s, base: 2.4, ly: 2.4,
-      fn: (x, y, u) => (y === top + ph - 1 && Math.abs(u - 0.5) < 0.18 ? P.mushroom[4] : undefined) });
-  },
-  jalapeno(f, pcx, yb, pw, ph, s) {
-    const x0 = Math.round(pcx - pw / 2), top = yb - ph;
-    for (let x = x0; x < x0 + pw; x++) {
-      const e = x === x0 || x === x0 + pw - 1;
-      f.px(x, top, e ? P.jalapeno[1] : P.jalapeno[3]);
-      f.px(x, top + 1, e ? P.jalapeno[0] : (x - x0 + s) % 2 ? hex('#e8efb0') : P.jalapeno[2]);
-    }
-  },
-  avocado(f, pcx, yb, pw, ph, s) {
-    slab(f, pcx, yb, pw, ph, P.avocado, { round: 1, seed: s, base: 3, ly: 1.8, edge: hex('#20300a'),
-      fn: (x, y) => (y === yb - 1 ? hex('#1f300c') : undefined) });
-  },
-  truffle(f, pcx, yb, pw, ph, s) {
-    slab(f, pcx, yb, pw, ph, P.truffle, { seed: s, base: 2.2, round: 1,
-      fn: (x, y) => (hash2(x, y, s) < 0.3 ? hex('#a68f76') : undefined) });
-    if (s % 3 === 0) f.light(pcx - 1, yb - ph, hex('#ffe8c0'), 0.25);
-  },
-};
-function drawScatter(f, L, cx, yb, w) {
-  const lay = scatterLayout(L, w);
-  const s = L.seed || 1;
-  for (const p of lay.pieces) {
-    if (L.only != null && p.i !== L.only) continue;
-    const x = Math.round(cx + p.pcx);
-    // 아래 재료 윗면이 낮은 곳(앞서 놓인 조각 사이 틈)으로 살짝 내려앉는다
-    let sink = 0;
-    if (L.under && !p.raise) {
-      let m = Infinity;
-      for (let dx = -Math.floor(p.pw / 2); dx < Math.ceil(p.pw / 2); dx++) { const u = L.under[p.pcx + dx]; if (u != null) m = Math.min(m, u); }
-      if (m !== Infinity) sink = clamp(m, 0, 2);
-    }
-    PIECE[L.k](f, x, yb + sink - p.raise, p.pw, p.ph, s + p.i * 7);
-  }
-}
-
+export const layerH = (L) => (L.r ? HEIGHT[L.r] : HEIGHT[L.k]);
 
 // 아래 재료 정보가 없을 때(아이콘 등) 쓰는 둥근 패티 모양: 가운데는 평평, 모서리는 둥글게
 const DEFAULT_UNDER = (edge) => { const u = {}; for (let x = -edge; x < edge; x++) { const ax = x < 0 ? -x - 1 : x; u[x] = ax >= edge - 1 ? 1 : 0; } return u; };
@@ -254,7 +148,6 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
   }
   if (kind === 'patty') { drawPattySide(f, L, cx, yb, w, s, time); return h; }
   if (kind === 'sauce') { drawSauce(f, SAUCE[L.k], cx, yb, w, s); return h; }
-  if (SCATTER[L.k]) { drawScatter(f, L, cx, yb, w); return layerH(L); }
   switch (L.k) {
     case 'cheddar': {
       // 치즈 한 장이 아래 재료의 윗면 모양을 따라 휘어진다.
@@ -358,6 +251,35 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
       }
       break;
     }
+    case 'tomato': {
+      const halfW = w - 3;
+      [[-1, 0], [1, 1]].forEach(([side, k]) => {
+        const sw = Math.floor(halfW / 2) + 1, scx = cx + side * (sw / 2 - 0.5);
+        slab(f, Math.round(scx), yb - k * 0, sw, 3 - k * 0, P.tomato, { round: 1, seed: s + k, base: 2.6, ly: 2.2,
+          fn: (x, y, u, v, c) => (y === top + 1 && hash2(x, 7, s) < 0.22 ? hex('#ffd36a') : undefined) });
+      });
+      break;
+    }
+    case 'onion': {
+      const n = 4, seg = Math.floor((w - 2) / n);
+      for (let i = 0; i < n; i++) {
+        const x0 = Math.round(cx - hw + 1 + i * seg);
+        for (let x = x0; x < x0 + seg - 1; x++) {
+          f.px(x, top, x === x0 || x === x0 + seg - 2 ? P.onion[1] : P.onion[3]);
+          f.px(x, top + 1, x === x0 || x === x0 + seg - 2 ? P.onion[0] : (x - x0) % 3 === 1 ? P.onion[4] : P.onion[2]);
+        }
+      }
+      break;
+    }
+    case 'pickle': {
+      const n = 3, pw = Math.floor((w - 4) / n);
+      for (let i = 0; i < n; i++) {
+        const pcx = Math.round(cx - hw + 2 + pw * (i + 0.5));
+        slab(f, pcx, yb, pw - 1, 2, P.pickle, { seed: s + i, base: 2.8, ly: 1.6,
+          fn: (x, y, u) => (y === top && Math.abs(u - 0.5) < 0.2 ? P.pickle[4] : undefined) });
+      }
+      break;
+    }
     case 'bacon': {
       for (let x = Math.round(cx - hw - 2); x < Math.round(cx + hw + 2); x++) {
         const o = Math.round(Math.sin(x * 0.55 + s) * 0.9);
@@ -388,6 +310,36 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
       f.px(cx - 4, top + 1, P.yolk[4]);
       break;
     }
+    case 'mushroom': {
+      const n = 3, pw = Math.floor((w - 2) / n);
+      for (let i = 0; i < n; i++) {
+        const pcx = Math.round(cx - hw + 1 + pw * (i + 0.5));
+        slab(f, pcx, yb, pw - 1, 3, P.mushroom, { round: 2, roundBot: false, seed: s + i, base: 2.4, ly: 2.4,
+          fn: (x, y, u, v) => (y === top + 2 && Math.abs(u - 0.5) < 0.18 ? P.mushroom[4] : undefined) });
+      }
+      break;
+    }
+    case 'jalapeno': {
+      const n = 4, pw = Math.floor((w - 2) / n);
+      for (let i = 0; i < n; i++) {
+        const x0 = Math.round(cx - hw + 1 + i * pw);
+        for (let x = x0; x < x0 + pw - 1; x++) {
+          const e = x === x0 || x === x0 + pw - 2;
+          f.px(x, top, e ? P.jalapeno[1] : P.jalapeno[3]);
+          f.px(x, top + 1, e ? P.jalapeno[0] : (x - x0) % 2 ? hex('#e8efb0') : P.jalapeno[2]);
+        }
+      }
+      break;
+    }
+    case 'avocado': {
+      const n = 3, pw = Math.floor((w - 2) / n);
+      for (let i = 0; i < n; i++) {
+        const pcx = Math.round(cx - hw + 1 + pw * (i + 0.5));
+        slab(f, pcx, yb, pw, 3, P.avocado, { round: 1, seed: s + i, base: 3, ly: 1.8, edge: hex('#20300a'),
+          fn: (x, y) => (y === yb - 1 ? hex('#1f300c') : undefined) });
+      }
+      break;
+    }
     case 'pineapple': {
       slab(f, cx, yb, w - 2, 3, P.pineapple, { round: 1, seed: s, base: 2.6, noise: 0.5,
         fn: (x, y, u) => (Math.abs(u - 0.5) < 0.12 ? (y === top ? P.pineapple[1] : P.pineapple[0]) : (y === top && (x + s) % 4 === 0 ? hex('#8a5a12') : undefined)) });
@@ -401,6 +353,16 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
     case 'kimchi': {
       slab(f, cx, yb, w, 3, P.kimchi, { seed: s, bump: 0.5, noise: 1.6, base: 2.4,
         fn: (x, y) => (hash2(x, y, s + 3) < 0.12 ? hex('#f6e2b4') : hash2(x, y, s + 4) < 0.06 ? hex('#5a8a2a') : undefined) });
+      break;
+    }
+    case 'truffle': {
+      const n = 4, pw = Math.floor((w - 2) / n);
+      for (let i = 0; i < n; i++) {
+        const pcx = Math.round(cx - hw + 1 + pw * (i + 0.5));
+        slab(f, pcx, yb, pw - 1, 2, P.truffle, { seed: s + i, base: 2.2, round: 1,
+          fn: (x, y) => (hash2(x, y, s) < 0.3 ? hex('#a68f76') : undefined) });
+      }
+      f.light(cx - hw + 3, top, hex('#ffe8c0'), 0.25);
       break;
     }
     case 'gold': {
@@ -534,17 +496,135 @@ function drawSauce(f, ramp, cx, yb, w, s) {
   }
 }
 
+// ── 중력: 층마다 살짝 밀리고, 아래 재료에 받쳐지지 않은 부분은 처지거나 기울어진다 ──
+// slide: 최대 밀림(px, 44px 너비 기준), flex: 0 단단함(기울어짐) ~ 1 흐물흐물(축 늘어짐)
+const GRAV = {
+  beef: { slide: 1, flex: 0.15 }, chicken: { slide: 1, flex: 0.1 }, wagyu: { slide: 1, flex: 0.15 },
+  lettuce: { slide: 2, flex: 1 }, tomato: { slide: 3, flex: 0.2 }, onion: { slide: 3, flex: 0.5 }, pickle: { slide: 3, flex: 0.2 },
+  bacon: { slide: 2, flex: 0.9 }, egg: { slide: 2, flex: 0.8 }, mushroom: { slide: 2, flex: 0.3 }, jalapeno: { slide: 3, flex: 0.3 },
+  avocado: { slide: 2, flex: 0.4 }, pineapple: { slide: 2, flex: 0.1 }, onionring: { slide: 2, flex: 0.05 }, kimchi: { slide: 2, flex: 0.9 },
+  blue: { slide: 1, flex: 0.6 }, truffle: { slide: 2, flex: 0.3 }, gold: { slide: 2, flex: 1 },
+};
+export function gravitySlide(L, w = 44) {
+  const G = GRAV[L.k];
+  if (!G || L.r) return 0;
+  return Math.round(((hash2(L.seed || 1, 77, 3) * 2 - 1) * G.slide + (L.nest || 0)) * (w / 44));
+}
+// 여러 조각 재료를 겹쳐 넣으면 윗층 조각이 아래층 조각 사이 틈으로 굴러 들어가 자리 잡는다
+const PIECES = { tomato: 2, onion: 4, pickle: 3, mushroom: 3, jalapeno: 4, avocado: 3, truffle: 4 };
+export function settleStack(layers) {
+  let prev = null, rep = 0;
+  for (const L of layers) {
+    if (!L) continue;
+    const n = PIECES[L.k];
+    if (!n || L.r) { prev = L; rep = 0; L.nest = 0; continue; }
+    const pn = prev && PIECES[prev.k];
+    rep = prev && prev.k === L.k ? rep + 1 : 0;
+    if (!pn) { L.nest = 0; prev = L; continue; }
+    // 아래층 조각 간격의 절반만큼 엇갈리게 (방향은 층마다 다르게)
+    const half = 44 / (Math.max(n, pn) * 2);
+    const dir = hash2(L.seed || 1, 91, 7) < 0.5 ? -1 : 1;
+    const base = (prev.nest || 0);
+    L.nest = Math.round(rep % 2 || prev.k !== L.k ? base + dir * half * (0.7 + 0.3 * hash2(L.seed || 1, 5, 9)) : base * 0.3 + dir * 1.5);
+    L.nest = clamp(L.nest, -9, 9);
+    prev = L;
+  }
+  return layers;
+}
+// 아래 층의 윗면 모양 (그 층이 밀린 만큼 옮겨서)
+export function shiftedProfile(L, w = 44) {
+  if (!L) return null;
+  const pr = topProfile(L, w), sl = gravitySlide(L, w);
+  if (!sl) return pr;
+  const out = {};
+  for (const k in pr) out[+k + sl] = pr[k];
+  return out;
+}
+const GSW = 104, GSH = 64, GAX = 52, GAY = 44;
+const gScratch = new Frame(GSW, GSH);
+// amt: 처짐 정도 (0 = 공중, 1 = 다 내려앉음)
+export function drawLayerG(f, L, cx, yb, w, time = 0, amt = 1) {
+  const G = GRAV[L.k];
+  const slide = G ? gravitySlide(L, w) : 0;
+  if (!G || !L.under) return drawLayer(f, L, cx + slide, yb, w, time);
+  gScratch.clear();
+  const h = drawLayer(gScratch, L, GAX, GAY, w, time);
+  const under = L.under;
+  let lo = Infinity, hi = -Infinity;
+  for (const k in under) if (under[k] != null) { lo = Math.min(lo, +k); hi = Math.max(hi, +k); }
+  // 받침 깊이: 아래 재료 윗면 / 아래층 조각 사이 빈틈은 2칸 깊이 / 바깥은 받침 없음(null)
+  const depth = (x) => (x < lo || x > hi ? null : under[x] != null ? clamp(under[x], 0, 2) : 3);
+  const rest = 0.35 + 0.65 * G.flex;
+  // 조각 나누기: 빈 세로줄로 구분되는 덩어리마다 따로 중력을 받는다
+  const cols = [];
+  for (let sx = 0; sx < GSW; sx++) {
+    let any = false;
+    for (let sy = 0; sy < GSH; sy++) if (gScratch.c[(sy * GSW + sx) * 4 + 3]) { any = true; break; }
+    cols.push(any);
+  }
+  const runs = [];
+  for (let sx = 0, st = -1; sx <= GSW; sx++) {
+    if (sx < GSW && cols[sx]) { if (st < 0) st = sx; } else if (st >= 0) { runs.push([st, sx - 1]); st = -1; }
+  }
+  const multi = runs.length > 1;
+  runs.forEach(([a0, a1], pi) => {
+    // 조각마다 살짝 다른 위치 (같은 재료를 여러 번 넣어도 줄이 딱 맞지 않게)
+    const jx = multi ? Math.round((hash2(L.seed || 1, pi, 41) - 0.5) * 6) : 0;
+    const dyCol = {};
+    if (G.flex < 0.5) {
+      // 단단한 조각: 받침 중 가장 높은 곳에 얹히고, 받침 밖으로 나간 쪽은 기울어진다
+      let restDy = Infinity;
+      for (let sx = a0; sx <= a1; sx++) { const d = depth(sx - GAX + slide + jx); if (d != null) restDy = Math.min(restDy, d); }
+      const supported = restDy !== Infinity;
+      if (!supported) restDy = 2;
+      for (let sx = a0; sx <= a1; sx++) {
+        const rel = sx - GAX + slide + jx;
+        const out = rel < lo ? lo - rel : rel > hi ? rel - hi : 0;
+        dyCol[sx] = Math.round(Math.min(5, restDy * rest + out * 0.34) * amt);
+      }
+    } else {
+      // 흐물한 재료: 세로줄마다 굴곡을 따라가고, 받침 밖은 축 늘어진다
+      for (let sx = a0; sx <= a1; sx++) {
+        const rel = sx - GAX + slide + jx;
+        let sum = 0, n = 0;
+        for (let k = -2; k <= 2; k++) { const d = depth(rel + k); if (d != null) { sum += d; n++; } }
+        if (rel >= lo && rel <= hi) dyCol[sx] = Math.floor(clamp(sum / Math.max(1, n), 0, 3) * rest * amt + 0.3);
+        else {
+          const d = rel < lo ? lo - rel : rel - hi;
+          const edge = clamp(depth(rel < lo ? lo : hi) ?? 0, 0, 2) * rest;
+          dyCol[sx] = Math.round(Math.min(5, edge + G.flex * (d * 0.5 + d * d * 0.14) + (1 - G.flex) * d * 0.32) * amt);
+        }
+      }
+    }
+    for (let sx = a0; sx <= a1; sx++) {
+      const X = cx - GAX + sx + slide + jx, dy = dyCol[sx];
+      for (let sy = 0; sy < GSH; sy++) {
+        const i = sy * GSW + sx, al = gScratch.c[i * 4 + 3];
+        if (!al) continue;
+        const c = (gScratch.c[i * 4] << 16) | (gScratch.c[i * 4 + 1] << 8) | gScratch.c[i * 4 + 2];
+        const Y = yb - GAY + sy + dy;
+        if (al >= 255) f.px(X, Y, c); else f.blend(X, Y, c, al / 255);
+        const l = i * 3;
+        if (gScratch.l[l] || gScratch.l[l + 1] || gScratch.l[l + 2]) {
+          const j = f._i(X, Y);
+          if (j >= 0) { f.l[j * 3] += gScratch.l[l]; f.l[j * 3 + 1] += gScratch.l[l + 1]; f.l[j * 3 + 2] += gScratch.l[l + 2]; }
+        }
+      }
+    }
+  });
+  return h;
+}
+
 // ── 버거 전체 (아래부터) ── layers: 맨 아래 빵부터. 반환: 총 높이
-// 흩뿌림 재료가 흩뿌림 재료 위에 오면 눌려서 1px 파고든다 (실제 버거처럼 빈틈 없이)
-export const layerAdvance = (L, prev) => (SCATTER[L.k] && prev && SCATTER[prev.k] ? layerH(L) - 1 : layerH(L));
-export function stackHeight(layers) { return layers.reduce((s, L, i) => s + layerAdvance(L, layers[i - 1]), 0); }
+export function stackHeight(layers) { return layers.reduce((s, L) => s + layerH(L), 0); }
 export function drawBurger(f, layers, cx, yb, w, time = 0, drops = null) {
   let y = yb;
+  layers = settleStack(layers.map((L) => ({ ...L })));
   layers.forEach((L, i) => {
     const off = drops ? drops(i, L) : 0;
-    const Ld = (L.k === 'cheddar' || SCATTER[L.k]) && i > 0 && !L.under ? { ...L, under: topProfile(layers[i - 1], w) } : L;
-    drawLayer(f, Ld, cx, Math.round(y + off), w, time);
-    y -= layerAdvance(L, layers[i - 1]);
+    const Ld = i > 0 && !L.under ? { ...L, under: shiftedProfile(layers[i - 1], w) } : L;
+    const h = drawLayerG(f, Ld, cx, Math.round(y + off), w, time, 1);
+    y -= h;
   });
   return yb - y;
 }
