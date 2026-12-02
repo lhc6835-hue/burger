@@ -126,7 +126,7 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
       // 흘러내림
       for (let i = 0; i < 4; i++) {
         const dx = Math.round(lerp(-hw + 1, hw - 2, (i + 0.3 + hash2(i, 3, s) * 0.5) / 4));
-        const len = 2 + Math.floor(hash2(i, 4, s) * 3);
+        const len = Math.round((2 + Math.floor(hash2(i, 4, s) * 3)) * (L.melt ?? 1));
         for (let y = 0; y < len; y++) {
           const wid = y < len - 1 ? 2 : 1;
           for (let x = 0; x < wid; x++) f.px(cx + dx + x, yb + y, y === len - 1 ? P.cheddar[1] : x === 0 ? P.cheddar[3] : P.cheddar[2]);

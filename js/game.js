@@ -1,6 +1,7 @@
 import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pickStep, shade, TAU, frameToCanvas } from './engine.js';
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
-import { drawLayer, drawBurger, drawPattyTop, drawBunTop, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp } from './sprites.js';
+import { drawLayer, drawBurger, drawPattyTop, drawBunTop, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
+import { motionOf, layerPose, kickAt, drawPosed } from './motion.js';
 import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, descOf, hintOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
 import { unlock as audioUnlock, sizzle, sfx, setEnabled, setMusic } from './audio.js';
@@ -45,7 +46,7 @@ const MAX_LAYERS = 30;
 
 // ───────── 주방 상태 ─────────
 let grill = new Array(6).fill(null);
-const board = { layers: [], lid: null };
+const board = { layers: [], lid: null, leaving: [] };
 
 // ───────── 토스트 ─────────
 function toast(msg, ms = 2200) {
@@ -371,26 +372,28 @@ function boardStack() {
   return L;
 }
 
+let serving = false;
+const nowS = () => performance.now() / 1000;
 function addBun(k, t) {
+  if (serving) return false;
   if (!board.layers.length) {
-    board.layers.push({ k, r: 'bot', t, seed: rng.int(1, 9999), at: performance.now() / 1000 });
+    board.layers.push({ k, r: 'bot', t, seed: rng.int(1, 9999), at: nowS() });
     board.lid = { k, t, seed: rng.int(1, 9999) };
-    sfx.stack(0);
     afterBoardChange();
     return true;
   }
   if (board.layers.length >= MAX_LAYERS - 1) { toast(t('toast.max')); sfx.error(); return false; }
-  board.layers.push({ k, r: 'mid', t, seed: rng.int(1, 9999), at: performance.now() / 1000 });
+  board.layers.push({ k, r: 'mid', t, seed: rng.int(1, 9999), at: nowS() });
   toast(t('toast.mid'));
-  sfx.stack(board.layers.length);
   afterBoardChange();
   return true;
 }
 function addToBoard(L) {
+  if (serving) return false;
   if (!board.layers.length) { toast(t('toast.needBun')); sfx.error(); return false; }
   if (board.layers.length >= MAX_LAYERS - 1) { toast(t('toast.max')); sfx.error(); return false; }
-  board.layers.push({ ...L, seed: rng.int(1, 9999), at: performance.now() / 1000 });
-  sfx.stack(board.layers.length);
+  board.layers.push({ ...L, seed: rng.int(1, 9999), at: nowS() });
+  if (INGS[L.k].kind === 'sauce') sfx.squirt();
   afterBoardChange();
   return true;
 }
@@ -400,49 +403,111 @@ function afterBoardChange() {
   const lid = $('#lidInfo');
   if (!board.layers.length) {
     lid.innerHTML = t('board.start');
+  } else if (!board.lid) {
+    lid.innerHTML = '';
   } else if (board.layers.length === 1) {
     lid.innerHTML = t('board.next', { lid: `${ingName(board.lid.k)} (${toastLabel(toastCat(board.lid.t))})` });
   } else {
     lid.innerHTML = t('board.lid', { lid: `${ingName(board.lid.k)} (${toastLabel(toastCat(board.lid.t))})` });
   }
-  $('#serveBtn').disabled = !board.layers.length;
-  $('#popBtn').disabled = !board.layers.length;
-  $('#clearBtn').disabled = !board.layers.length;
+  $('#serveBtn').disabled = !board.layers.length || serving;
+  $('#popBtn').disabled = !board.layers.length || serving;
+  $('#clearBtn').disabled = !board.layers.length || serving;
+}
+
+// 착지 효과: 파티클과 소리
+const LAND_COLOR = (L) => (PALETTE[{ onionring: 'ring', egg: 'eggW' }[L.k] || L.k] || SAUCE[L.k] || [0, 0, 0xd9b98a])[2];
+function onLand(L, M, kind, y, depth) {
+  const n = (c) => c;
+  const spawnBits = (cnt, color, opt = {}) => {
+    for (let k = 0; k < cnt; k++) bParts.spawn(Object.assign({ kind: K.CRUMB, x: BC + rng.range(-20, 20), y: y + rng.range(-1, 1), vx: rng.range(-45, 45), vy: rng.range(-70, -25), g: 420, life: rng.range(0.35, 0.7), color, floor: PLATE_Y + 2 }, opt));
+  };
+  switch (M.land) {
+    case 'grease': {
+      const cooked = (L.a + L.b) / 2 > 0.15;
+      for (let k = 0; k < 7; k++) {
+        const side = rng.chance(0.5) ? -1 : 1;
+        bParts.spawn({ kind: K.SPARK, x: BC + side * rng.range(14, 22), y: y + 2, vx: side * rng.range(30, 80), vy: rng.range(-110, -50), g: 520, life: rng.range(0.25, 0.45), color: cooked ? 0xfff1b8 : 0xf6a3ad, color2: cooked ? 0xff9a3a : 0xb53c4f, floor: PLATE_Y + 2, tail: 0.02, lit: cooked });
+      }
+      if (cooked) for (let k = 0; k < 4; k++) bParts.spawn({ kind: K.VAPOUR, x: BC + rng.range(-16, 16), y: y - 2, vy: rng.range(-30, -16), size: rng.range(2, 3.4), life: 0.9, alpha: 0.28 });
+      break;
+    }
+    case 'crumbs': spawnBits(8, crumbRamp(L.t)[2]); break;
+    case 'bits': spawnBits(4, LAND_COLOR(L)); break;
+    case 'leaf': spawnBits(4, LAND_COLOR(L), { vx: rng.range(-25, 25), vy: rng.range(-40, -15), g: 160, drag: 2, life: 0.8 }); break;
+    case 'juice':
+      for (let k = 0; k < 5; k++) bParts.spawn({ kind: K.SPARK, x: BC + rng.range(-16, 16), y: y + 1, vx: rng.range(-60, 60), vy: rng.range(-90, -40), g: 480, life: rng.range(0.2, 0.4), color: 0xf05e44, color2: 0x9a1a1c, floor: PLATE_Y + 2, tail: 0.015, lit: false });
+      break;
+    case 'sparkle':
+      for (let k = 0; k < 5; k++) bParts.spawn({ kind: K.STAR, x: BC + rng.range(-20, 20), y: y + rng.range(-4, 1), life: rng.range(0.4, 0.8), size: rng.int(1, 2), color: 0xffd84a, delay: rng.range(0, 0.25) });
+      break;
+    case 'drops': spawnBits(2, LAND_COLOR(L), { y: y + 2, vy: rng.range(-20, -5) }); break;
+  }
+  sfx.land(M.land, depth);
 }
 
 function drawBoard(time) {
   const f = boardScr.f;
-  f.clear();
-  const now = performance.now() / 1000;
+  const now = nowS();
   const total = stackHeight(board.layers) + (board.lid ? 12 : 0);
   const want = Math.max(0, total - (PLATE_Y - 22));
   boardCam = lerp(boardCam, want, 0.12);
   if (!boardBg) { boardBg = new Frame(BW, BH); paintWall(boardBg, 0, 0, BW, BH); paintCounter(boardBg, PLATE_Y - 8, BW, BH - PLATE_Y + 8); }
   f.c.set(boardBg.c);
+  f.l.fill(0);
   f.glow(BC, PLATE_Y - 30, 70, hex('#ffb060'), 0.1, 0.8);
   f.oy = Math.round(boardCam);
   drawPlate(f, BC, PLATE_Y, 40);
-  // 쌓기 (떨어지는 애니메이션)
-  let y = PLATE_Y;
-  board.layers.forEach((L, i) => {
-    const age = now - L.at;
-    let off = 0;
-    if (age < 0.34) off = -(1 - ease.outBack(clamp(age / 0.34))) * 46;
-    if (!L.landed && age >= 0.2) {
-      L.landed = true;
-      const col = INGS[L.k].kind === 'patty' ? pattyRamp(L.k, (L.a + L.b) / 2)[2] : INGS[L.k].kind === 'bun' ? crumbRamp(L.t)[2] : 0xd9b98a;
-      for (let k = 0; k < 6; k++) bParts.spawn({ kind: K.CRUMB, x: BC + rng.range(-22, 22), y: y - 2, vx: rng.range(-40, 40), vy: rng.range(-70, -20), g: 400, life: rng.range(0.4, 0.8), color: col, floor: PLATE_Y + 2 });
-    }
-    const h = drawLayer(f, L, BC, Math.round(y + off), 44, time);
-    // 뜨거운 패티에서 김
-    if (INGS[L.k].kind === 'patty' && (L.a + L.b) / 2 > 0.15 && age < 8 && age > 0.3 && rng.chance(0.05)) {
-      bParts.spawn({ kind: K.VAPOUR, x: BC + rng.range(-18, 18), y: y - h, vy: rng.range(-22, -12), size: rng.range(2, 3), life: 1.1, alpha: 0.2 * (1 - age / 8) });
-    }
-    y -= h;
+
+  // 각 층의 자세와 기본 위치
+  // 위층은 아래층이 내려앉은 뒤에만 닿는다 (빨리 연타해도 허공에 착지하지 않게)
+  let prevLand = -Infinity;
+  const items = board.layers.map((L) => {
+    const kind = INGS[L.k].kind, M = motionOf(L, kind);
+    const T = M.drizzle || M.T;
+    const land = Math.max(L.at + T, prevLand + 0.05);
+    prevLand = land;
+    return { L, M, kind, pose: layerPose(M, now - (land - T)), h: layerH(L) };
   });
-  // 뚜껑 미리보기 (반투명 고스트)
-  if (board.lid && board.layers.length) {
-    for (let x = -20; x <= 20; x += 2) f.dot(BC + x, y - 14 - Math.round(Math.sqrt(Math.max(0, 1 - (x / 21) ** 2)) * 8), 0xffffff, 0.35);
+  const base = [];
+  let acc = PLATE_Y;
+  for (const it of items) { base.push(acc); acc -= it.h; }
+  // 착지 충격으로 아래 버거가 젤리처럼 눌림 (바닥은 고정, 위로 갈수록 더 많이 움직임)
+  const dip = items.map(() => 0);
+  items.forEach((it, i) => {
+    const k = kickAt(it.M, it.pose.s);
+    if (!k) return;
+    const hi = Math.max(1, PLATE_Y - base[i]);
+    for (let j = 0; j <= i; j++) dip[j] += k * ((PLATE_Y - base[j]) / hi);
+  });
+
+  items.forEach((it, i) => {
+    const { L, M, kind, pose, h } = it;
+    const yb = base[i] + dip[i];
+    if (pose.landed && !L.landed) { L.landed = true; onLand(L, M, kind, yb - h, i); }
+    // 떨어지는 동안 착지 지점에 그림자
+    if (!pose.landed && !M.drizzle && i > 0) {
+      const w = 6 + 16 * pose.fall, a = 0.32 * pose.fall;
+      for (let x = -w; x <= w; x++) f.blend(BC + x, Math.round(yb) - 1, 0x000000, a * (1 - Math.abs(x) / (w + 1)));
+    }
+    const Ld = M.melt ? { ...L, melt: pose.landed ? clamp(pose.s / M.melt) : 0.15 } : L;
+    if (pose.settled && (pose.reveal == null || pose.reveal >= 1)) drawLayer(f, Ld, BC, Math.round(yb), 44, time);
+    else drawPosed(f, (sf, ax, ay) => drawLayer(sf, Ld, ax, ay, 44, time), BC, yb, pose, pose.reveal ?? 1);
+    // 뜨거운 패티에서 김
+    const age = now - L.at;
+    if (kind === 'patty' && (L.a + L.b) / 2 > 0.15 && age < 8 && age > 0.4 && rng.chance(0.05)) {
+      bParts.spawn({ kind: K.VAPOUR, x: BC + rng.range(-18, 18), y: yb - h, vy: rng.range(-22, -12), size: rng.range(2, 3), life: 1.1, alpha: 0.2 * (1 - age / 8) });
+    }
+  });
+  // 뚜껑 자리 표시
+  if (board.lid && board.layers.length && !serving) {
+    for (let x = -20; x <= 20; x += 2) f.dot(BC + x, acc - 14 - Math.round(Math.sqrt(Math.max(0, 1 - (x / 21) ** 2)) * 8), 0xffffff, 0.35);
+  }
+  // 빼낸 재료: 위로 들리며 사라짐
+  board.leaving = board.leaving.filter((o) => now - o.at < 0.28);
+  for (const o of board.leaving) {
+    const p = (now - o.at) / 0.28;
+    drawPosed(f, (sf, ax, ay) => drawLayer(sf, o.L, ax, ay, 44, time), BC, o.yb, { dx: 0, dy: -24 * ease.outQuart(p), sx: Math.max(0.05, 1 - p * p), sy: 1 + 0.35 * p });
   }
   bParts.update(1 / 60);
   bParts.draw(f);
@@ -452,13 +517,15 @@ function drawBoard(time) {
 
 $('#popBtn').onclick = () => {
   if (!board.layers.length) return;
-  board.layers.pop();
+  if (serving) return;
+  const L = board.layers.pop();
+  board.leaving.push({ L, at: nowS(), yb: PLATE_Y - stackHeight(board.layers) });
   if (!board.layers.length) board.lid = null;
   sfx.squish();
   afterBoardChange();
 };
 $('#clearBtn').onclick = () => {
-  if (!board.layers.length) return;
+  if (!board.layers.length || serving) return;
   board.layers = []; board.lid = null;
   sfx.trash();
   afterBoardChange();
@@ -466,10 +533,19 @@ $('#clearBtn').onclick = () => {
 $('#serveBtn').onclick = () => serve();
 
 // ───────── 완성 & 판정 ─────────
+// 완성: 먼저 뚜껑을 덮는 모션을 보여준 뒤 판정
 function serve() {
-  if (!board.layers.length) return;
+  if (!board.layers.length || serving) return;
   audioUnlock();
-  const stack = [...board.layers.map(({ at, landed, ...l }) => l), { k: board.lid.k, r: 'top', t: board.lid.t, seed: board.lid.seed }];
+  serving = true;
+  board.layers.push({ k: board.lid.k, r: 'top', t: board.lid.t, seed: board.lid.seed, at: nowS() });
+  board.lid = null;
+  afterBoardChange();
+  setTimeout(finishServe, 760);
+}
+function finishServe() {
+  const stack = board.layers.map(({ at, landed, ...l }) => l);
+  serving = false;
   const { entry, b } = classify(stack);
   const { price, notes } = salePrice(entry, b);
   let isNew = false, bonus = 0;

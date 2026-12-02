@@ -1,0 +1,87 @@
+// 조립대에 재료를 내려놓는 움직임. 재료마다 무게감이 다르다.
+import { clamp, ease, Frame } from './engine.js';
+
+// h0: 떨어지기 시작하는 높이(px)  T: 낙하 시간  flutter: 나풀거림(0/1)
+// sway/swayF: 좌우 흔들림  squash: 착지 때 눌림 정도  freq/damp: 출렁임 주파수와 감쇠
+// kick: 아래 쌓인 버거가 받는 충격(px)  land: 착지 효과 종류
+const HEAVY = { h0: 58, T: 0.27, squash: 0.34, freq: 24, damp: 10, kick: 2.4, land: 'grease' };
+const BUN = { h0: 50, T: 0.29, squash: 0.24, freq: 19, damp: 9, kick: 1.7, land: 'crumbs' };
+const MEDIUM = { h0: 44, T: 0.3, squash: 0.17, freq: 21, damp: 10, kick: 1, land: 'bits', sway: 1.2, swayF: 10 };
+const LEAF = { h0: 42, T: 0.58, flutter: 1, sway: 4, swayF: 8, squash: 0.08, freq: 16, damp: 11, kick: 0.4, land: 'leaf' };
+const CHEESE = { h0: 38, T: 0.46, flutter: 1, sway: 2.5, swayF: 7, squash: 0.12, freq: 16, damp: 10, kick: 0.5, land: 'cheese', melt: 0.9 };
+const GOLD = { h0: 36, T: 0.75, flutter: 1, sway: 5, swayF: 6, squash: 0.05, freq: 14, damp: 10, kick: 0.2, land: 'sparkle' };
+const EGG = { h0: 42, T: 0.3, squash: 0.32, freq: 13, damp: 4.2, kick: 1.1, land: 'egg' };
+const SAUCE = { drizzle: 0.34, land: 'drops', kick: 0 };
+
+export const MOTION = {
+  beef: HEAVY, chicken: HEAVY, wagyu: HEAVY,
+  lettuce: LEAF, onion: { ...LEAF, h0: 40, T: 0.45, sway: 2.5 }, gold: GOLD,
+  cheddar: CHEESE, blue: { ...MEDIUM, land: 'bits' },
+  egg: EGG, tomato: { ...MEDIUM, land: 'juice' },
+  bacon: { ...MEDIUM, squash: 0.2, kick: 1.2 }, onionring: { ...MEDIUM, squash: 0.22, kick: 1.3 },
+  ketchup: SAUCE, mustard: SAUCE, mayo: SAUCE, bbq: SAUCE, sriracha: SAUCE,
+};
+export const motionOf = (L, kind) => (kind === 'bun' ? BUN : MOTION[L.k] || MEDIUM);
+
+// 시간 t(내려놓은 뒤 경과)에서의 상태
+export function layerPose(M, t) {
+  if (M.drizzle) return { dx: 0, dy: 0, sx: 1, sy: 1, landed: t >= M.drizzle, reveal: clamp(t / M.drizzle), settled: t >= M.drizzle, fall: 1, s: t - M.drizzle };
+  if (t < M.T) {
+    const p = clamp(t / M.T);
+    let dy, dx = 0, sx = 1, sy = 1;
+    if (M.flutter) {
+      // 공기 저항: 처음엔 조금 빨리, 끝에선 천천히 내려앉음
+      dy = -M.h0 * (1 - ease.outQuart(p) * 0.35 - p * 0.65);
+      const w = Math.sin(t * M.swayF * Math.PI);
+      dx = w * M.sway * (1 - p);
+      sx = 1 - 0.18 * Math.abs(w) * (1 - p); // 기울어지며 짧아 보이는 효과
+    } else {
+      dy = -M.h0 * (1 - p * p); // 중력 가속
+      if (M.sway) dx = Math.sin(t * M.swayF) * M.sway * (1 - p);
+      sy = 1 + 0.12 * p * p; // 떨어지며 살짝 늘어남
+      sx = 1 - 0.05 * p * p;
+    }
+    return { dx, dy, sx, sy, landed: false, fall: p, s: -1 };
+  }
+  const s = t - M.T;
+  const q = M.squash * Math.exp(-M.damp * s) * Math.cos(M.freq * s);
+  const settled = Math.abs(q) < 0.006 && s > 0.1;
+  return { dx: 0, dy: 0, sx: settled ? 1 : 1 + q * 0.75, sy: settled ? 1 : 1 - q, landed: true, fall: 1, s, settled };
+}
+
+// 아래 버거가 받는 충격 (s: 착지 후 경과)
+export function kickAt(M, s) {
+  if (s < 0 || s > 0.9 || !M.kick) return 0;
+  return M.kick * Math.exp(-7 * s) * Math.cos(17 * s);
+}
+
+// 레이어 하나를 임시 프레임에 그린 뒤 바닥 가운데를 기준으로 늘리거나 눌러서 옮겨 그린다
+const SW = 80, SH = 56, AX = 40, AY = 44;
+const scratch = new Frame(SW, SH);
+export function drawPosed(f, draw, cx, yb, pose, reveal = 1) {
+  scratch.clear();
+  draw(scratch, AX, AY);
+  const { sx, sy } = pose;
+  const ax = cx + pose.dx, ay = yb + pose.dy;
+  // 그려진 영역 찾기
+  let x0 = SW, x1 = -1, y0 = SH, y1 = -1;
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) if (scratch.c[(y * SW + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return;
+  const revealX = x0 + (x1 - x0 + 1) * reveal;
+  const dx0 = Math.floor(ax + (x0 - AX) * sx) - 1, dx1 = Math.ceil(ax + (x1 + 1 - AX) * sx) + 1;
+  const dy0 = Math.floor(ay + (y0 - AY) * sy) - 1, dy1 = Math.ceil(ay + (y1 + 1 - AY) * sy) + 1;
+  for (let Y = dy0; Y <= dy1; Y++)
+    for (let X = dx0; X <= dx1; X++) {
+      const u = Math.floor(AX + (X + 0.5 - ax) / sx), v = Math.floor(AY + (Y + 0.5 - ay) / sy);
+      if (u < 0 || v < 0 || u >= SW || v >= SH || u >= revealX) continue;
+      const i = v * SW + u, a = scratch.c[i * 4 + 3];
+      if (!a) continue;
+      const c = (scratch.c[i * 4] << 16) | (scratch.c[i * 4 + 1] << 8) | scratch.c[i * 4 + 2];
+      if (a >= 255) f.px(X, Y, c); else f.blend(X, Y, c, a / 255);
+      const l = i * 3;
+      if (scratch.l[l] || scratch.l[l + 1] || scratch.l[l + 2]) {
+        const j = f._i(X, Y);
+        if (j >= 0) { f.l[j * 3] += scratch.l[l]; f.l[j * 3 + 1] += scratch.l[l + 1]; f.l[j * 3 + 2] += scratch.l[l + 2]; }
+      }
+    }
+}

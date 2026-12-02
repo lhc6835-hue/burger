@@ -94,6 +94,22 @@ export const sfx = {
   place() { play('sizzle_hit', { vol: 0.9, rate: jitter(0.04) }); },
   flip() { play('flip', { vol: 0.6, rate: jitter() }); play('sizzle_hit', { vol: 0.7, delay: 0.3, rate: jitter(0.05) }); },
   stack(h = 0) { play(pick('chop1', 'chop2', 'chop3'), { vol: 0.75, rate: jitter(0.05) * (1 + Math.min(h, 20) * 0.008) }); },
+  // 재료가 조립대에 닿는 순간 (재료마다 다른 소리)
+  land(type, depth = 0) {
+    const up = 1 + Math.min(depth, 20) * 0.006;
+    switch (type) {
+      case 'grease': play(pick('chop1', 'chop2', 'chop3'), { vol: 0.9, rate: 0.78 * jitter(0.04) * up }); break;
+      case 'crumbs': play(pick('chop1', 'chop2', 'chop3'), { vol: 0.7, rate: 0.92 * jitter(0.04) * up }); break;
+      case 'bits': play(pick('chop1', 'chop2', 'chop3'), { vol: 0.5, rate: 1.15 * jitter(0.05) * up }); break;
+      case 'juice': play(pick('chop1', 'chop2'), { vol: 0.5, rate: 1.05 * up }); play('pop', { vol: 0.25, rate: 0.5 }); break;
+      case 'leaf': play('pop', { vol: 0.22, rate: 0.6 * jitter(0.08) }); break;
+      case 'cheese': play(pick('chop2', 'chop3'), { vol: 0.3, rate: 1.3 * up }); break;
+      case 'egg': play('flip', { vol: 0.45, rate: 0.62 * jitter(0.04) }); break;
+      case 'sparkle': play('unlock', { vol: 0.35, rate: 1.2 }); break;
+      case 'drops': play('pop', { vol: 0.2, rate: 0.8 }); break;
+    }
+  },
+  squirt() { play('pop', { vol: 0.35, rate: 0.42 * jitter(0.05) }); play('pop', { vol: 0.2, rate: 0.5, delay: 0.12 }); },
   squish() { play(pick('chop1', 'chop2'), { vol: 0.45, rate: 0.8 }); },
   trash() { play('trash', { vol: 0.8 }); },
   coin() { play(pick('coin1', 'coin2'), { vol: 0.8 }); },
