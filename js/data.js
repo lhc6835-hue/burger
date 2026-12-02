@@ -97,7 +97,7 @@ export const COMBOS = (() => {
     if (!ks.length) d = '빵과 패티. 그것이면 충분하다.';
     else if (ks.length === 1) d = `${josa(TOP_D[ks[0]], '이', '가')} 주인공.`;
     else d = `${josa(TOP_D[byName[0]], '과', '와')} ${TOP_D[byName[1]]}의 만남.`;
-    return { key, ks: sorted, name, s, d };
+    return { key, ks: sorted, name, s, d, byName };
   });
 })();
 const COMBO_BY_KEY = Object.fromEntries(COMBOS.map((c) => [c.key, c]));
@@ -576,16 +576,68 @@ export function nameOf(e) {
   const p = e.pat === 'beef' ? '' : `${EN.PATTY_EN[e.pat]} `;
   return `${EN.DONE_ADJ[e.pat][e.done]} ${p}${c}${EN.COUNT_TAG[e.cnt]}${EN.BUN_TAG[e.bun]}`;
 }
+// 설명 문장 고르기: 굽기/장수/빵이 한 칸씩 달라질 때마다 버전이 돌아가서 이웃한 버거끼리 겹치지 않는다
+const hashStr = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const BUN_IX = { sesame: 0, brioche: 1, squid: 2, pretzel: 3 };
+const PAT_IX = { beef: 0, chicken: 1, wagyu: 2 };
+const rot = (arr, i) => arr[((i % arr.length) + arr.length) % arr.length];
+const KO_SAND = ['패티 없이 만든 샌드위치.', '패티는 어디 갔나요?', '고기? 그게 뭔데?', '버거인 척하는 샌드위치.'];
+const KO_COUNT = [[], ['패티 두 장. 아는 사람은 안다.', '더블은 국룰.', '한 장으론 부족했다.', '두 배로 든든하다.', '패티가 외롭지 않게 둘이서.'],
+  ['패티 세 장. 턱 스트레칭 필수.', '트리플이다. 이게 맞나?', '세 장 쌓았다. 건축 허가 필요.', '입이 찢어질 각오를 하자.', '높이가 곧 자신감.']];
+const KO_BUN = {
+  brioche: ['버터 향 브리오슈로 감쌌다.', '빵에서 버터 냄새가 폴폴. 고급짐 한도 초과.', '브리오슈번이라 촉촉 그 자체.', '빵이 케이크인 줄 알았다.', '새끼손가락 들고 먹어야 할 것 같다.'],
+  squid: ['새까만 먹물번이 인상적이다.', '먹물번. 중2병 감성 아님 주의.', '빵이 까맣다. 맛은 안 까맣다.', '먹고 나면 이가 까매질 수 있음.', '검은 빵, 진지한 분위기.'],
+  pretzel: ['쫄깃한 프레첼번이 씹는 맛을 더한다.', '굵은 소금이 톡톡. 맥주가 생각난다.', '프레첼번이라 쫄깃쫄깃.', '빵이 꼬여 있다. 성격은 안 꼬였다.', '독일 감성 한 스푼.'],
+};
+const KO_PLAIN = ['빵과 패티. 그것이면 충분하다.', '토핑? 그런 건 사치다. 근본 그 자체.', '아무것도 안 넣었다. 자신감의 표현.'];
+const KO_ONE = [(a) => `${josa(a, '이', '가')} 주인공.`, (a) => `${a} 하나로 승부한다.`, (a) => `오늘의 주인공은 ${a}.`, (a) => `${a} 듬뿍. 이게 바로 포인트.`];
+const KO_TWO = [
+  (a, b) => `${josa(a, '과', '와')} ${b}의 만남.`,
+  (a, b) => `${a}에 ${josa(b, '을', '를')} 더했다. 이건 못 참지.`,
+  (a, b) => `${a}, 그리고 ${b}. 말이 필요 없다.`,
+  (a, b) => `${josa(a, '과', '와')} ${b}, 생각보다 잘 어울린다.`,
+  (a, b) => `${josa(b, '이', '가')} ${josa(a, '을', '를')} 만났을 때.`,
+];
+function koCombo(c, i) {
+  if (!c.ks.length) return rot(KO_PLAIN, i);
+  if (c.ks.length === 1) return rot(KO_ONE, i)(TOP_D[c.ks[0]]);
+  return rot(KO_TWO, i)(TOP_D[c.byName[0]], TOP_D[c.byName[1]]);
+}
 export function descOf(e) {
-  if (!en()) return e.d;
   if (e.type === 'special') {
+    if (!en()) return e.d;
     if (e.over) return `${EN.OVERLOAD_EN[e.over][3]} ${EN.OVERLOAD_TIER_EN[e.tier]}`;
     return EN.SPECIAL_EN[e.key][1];
   }
-  const c = comboEn(e.combo)[1];
-  if (e.type === 'sand') return `No patty? Visible confusion. ${c}${EN.BUN_QUIP[e.bun]}`;
-  return `${c} ${EN.DONE_QUIP[e.pat][e.done]}${EN.COUNT_QUIP[e.cnt]}${EN.BUN_QUIP[e.bun]}`;
+  const c = COMBO_BY_KEY[e.combo];
+  const h = hashStr(e.combo);
+  const bi = BUN_IX[e.bun];
+  if (e.type === 'sand') {
+    const i = bi + (h % 5);
+    if (!en()) return `${rot(KO_SAND, i)} ${koCombo(c, i + 1)}${e.bun !== 'sesame' ? ` ${rot(KO_BUN[e.bun], i)}` : ''}`;
+    const lines = [EN.COMBO_EN[e.combo][1], ...EN.COMBO_ALT[e.combo]];
+    const bq = EN.BUN_QUIPS[e.bun];
+    return `${rot(EN.SAND_INTROS, i)} ${rot(lines, i + 1)}${bq.length ? rot(bq, i) : ''}`;
+  }
+  const pi = PAT_IX[e.pat];
+  const iCombo = e.done + e.cnt * 2 + pi + bi * 4 + (h % 7);   // 굽기가 한 칸 바뀌면 다른 문장, 빵이 바뀌는 경계에서도 이어지지 않게
+  const iDone = e.cnt + bi * 2 + pi * 3 + (h % 5);             // 같은 굽기라도 장수/빵이 바뀌면 다른 문장
+  if (!en()) {
+    let ko = `${koCombo(c, iCombo)} ${rot(DONE_D_KO_ALL[e.done], iDone)}`;
+    const slotK = (e.done + h) % 3;
+    if (slotK === 0 && e.cnt > 0) ko += ` ${rot(KO_COUNT[e.cnt], e.done + bi + (h % 5))}`;
+    else if (slotK === 1 && e.bun !== 'sesame') ko += ` ${rot(KO_BUN[e.bun], e.done + e.cnt * 2 + pi + (h % 5))}`;
+    return ko;
+  }
+  const lines = [EN.COMBO_EN[e.combo][1], ...EN.COMBO_ALT[e.combo]];
+  let out = `${rot(lines, iCombo)} ${rot(EN.DONE_QUIPS[e.pat][e.done], iDone)}`;
+  // 장수/빵 멘트는 세 칸에 한 번꼴로, 둘 중 하나만 (이웃한 버거끼리 겹치지 않도록 자리를 엇갈림)
+  const slot = (e.done + h) % 3;
+  if (slot === 0 && e.cnt > 0) out += rot(EN.COUNT_QUIPS[e.cnt], e.done + bi + (h % 6));
+  else if (slot === 1 && e.bun !== 'sesame') out += rot(EN.BUN_QUIPS[e.bun], e.done + e.cnt * 2 + pi + (h % 6));
+  return out;
 }
+const DONE_D_KO_ALL = EN.DONE_D_KO;
 export function hintOf(e) {
   if (!en()) return e.hint;
   if (e.type === 'special') return e.over ? `${EN.OVERLOAD_TIERS[e.tier]} or more ${EN.ING_EN[e.over][0]}.` : EN.SPECIAL_EN[e.key][2];
