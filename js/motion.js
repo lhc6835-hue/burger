@@ -8,7 +8,8 @@ const HEAVY = { h0: 58, T: 0.27, squash: 0.34, freq: 24, damp: 10, kick: 2.4, la
 const BUN = { h0: 50, T: 0.29, squash: 0.24, freq: 19, damp: 9, kick: 1.7, land: 'crumbs' };
 const MEDIUM = { h0: 44, T: 0.3, squash: 0.17, freq: 21, damp: 10, kick: 1, land: 'bits', sway: 1.2, swayF: 10 };
 const LEAF = { h0: 42, T: 0.58, flutter: 1, sway: 4, swayF: 8, squash: 0.08, freq: 16, damp: 11, kick: 0.4, land: 'leaf' };
-const CHEESE = { h0: 38, T: 0.46, flutter: 1, sway: 2.5, swayF: 7, squash: 0.12, freq: 16, damp: 10, kick: 0.5, land: 'cheese', melt: 0.9 };
+// 치즈: 얇은 한 장이라 공기 저항을 조금 받으며 곧게 내려앉고, 착지 후 천천히 녹아 처진다
+const CHEESE = { h0: 42, T: 0.36, sheet: true, squash: 0.1, freq: 20, damp: 13, kick: 0.4, land: 'cheese', melt: 1.6 };
 const GOLD = { h0: 36, T: 0.75, flutter: 1, sway: 5, swayF: 6, squash: 0.05, freq: 14, damp: 10, kick: 0.2, land: 'sparkle' };
 const EGG = { h0: 42, T: 0.3, squash: 0.32, freq: 13, damp: 4.2, kick: 1.1, land: 'egg' };
 // 소스: 병이 들어오고(enter) → 왼쪽에서 오른쪽으로 짜고(pour) → 빠져나간다(exit). 착지 = 다 짠 순간
@@ -39,7 +40,10 @@ export function layerPose(M, t) {
   if (t < M.T) {
     const p = clamp(t / M.T);
     let dy, dx = 0, sx = 1, sy = 1;
-    if (M.flutter) {
+    if (M.sheet) {
+      // 공기 저항으로 순수 중력보다 조금 느리게, 늘어나거나 흔들리지 않음
+      dy = -M.h0 * (1 - Math.pow(p, 1.65));
+    } else if (M.flutter) {
       // 공기 저항: 처음엔 조금 빨리, 끝에선 천천히 내려앉음
       dy = -M.h0 * (1 - ease.outQuart(p) * 0.35 - p * 0.65);
       const w = Math.sin(t * M.swayF * Math.PI);

@@ -98,8 +98,8 @@ main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; }
 .slot.head { transform: translate(-50%, -100%); pointer-events: none; }
 .slot.foot { transform: translate(-50%, 0); }
 .slot .lbl { font: 11px/1 var(--small); padding: 3px 5px 2px; background: var(--ink); color: var(--text); white-space: nowrap; box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5); }
-.slot .gauge { position: relative; width: 104px; height: 6px; box-shadow: 0 0 0 2px var(--ink);
-  background: linear-gradient(90deg, #d0566a 0 6%, #b06a50 6% 17.5%, #8a5a33 17.5% 29%, #5f3d24 29% 41%, #2b221d 41% 52.5%, #ff7a24 52.5% 67.5%, #0b0908 67.5% 82.5%, #8c8682 82.5% 100%); }
+.slot .gauge { position: relative; width: 84px; height: 6px; box-shadow: 0 0 0 2px var(--ink);
+  background: linear-gradient(90deg, #d0566a 0 12%, #b06a50 12% 35%, #8a5a33 35% 58%, #5f3d24 58% 82%, #2b221d 82% 100%); }
 .slot .gauge.bun { background: linear-gradient(90deg, #f2e2b8 0 15%, #e6b866 15% 45%, #cf8a2e 45% 72%, #3a2414 72% 100%); }
 .slot .gauge i { position: absolute; top: -4px; width: 4px; height: 14px; background: #fff; box-shadow: 0 0 0 2px var(--ink); transform: translateX(-50%); }
 .slot .gauge i.under { background: #ff8a3c; height: 8px; top: -1px; width: 2px; box-shadow: none; }
@@ -329,3 +329,7 @@ select option { background: #2a1a10; color: var(--text); }
 #logo { cursor: pointer; transition: transform 0.4s steps(5); }
 #logo.flipped { transform: rotate(180deg); }
 .rain-burger { width: 72px; height: 76px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.5)); }
+
+/* 게이지 끝을 넘어서 계속 익는 중: 끝에 붙은 막대가 붉게 깜빡임 */
+.slot .gauge i.over { background: #ff5a3c; animation: overBlink 0.5s steps(2) infinite; }
+@keyframes overBlink { 50% { background: #fff3a8; } }

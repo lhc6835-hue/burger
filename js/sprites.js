@@ -130,18 +130,56 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
   if (kind === 'sauce') { drawSauce(f, SAUCE[L.k], cx, yb, w, s); return h; }
   switch (L.k) {
     case 'cheddar': {
-      const ww = w + 2;
-      slab(f, cx, yb, ww, 2, P.cheddar, { seed: s, base: 2.6, ly: 1.2, outline: false, edge: P.cheddar[1] });
-      // 흘러내림
-      for (let i = 0; i < 4; i++) {
-        const dx = Math.round(lerp(-hw + 1, hw - 2, (i + 0.3 + hash2(i, 3, s) * 0.5) / 4));
-        const len = Math.round((2 + Math.floor(hash2(i, 4, s) * 3)) * (L.melt ?? 1));
-        for (let y = 0; y < len; y++) {
-          const wid = y < len - 1 ? 2 : 1;
-          for (let x = 0; x < wid; x++) f.px(cx + dx + x, yb + y, y === len - 1 ? P.cheddar[1] : x === 0 ? P.cheddar[3] : P.cheddar[2]);
+      // 치즈 한 장: 녹으면서(melt 0→1) 패티 윗면 틈으로 스며들고, 밖으로 나온 가장자리가 두툼하게 처지며, 방울이 흐른다
+      const C = P.cheddar;
+      const m = clamp(L.melt ?? 1);
+      const em = 1 - Math.pow(1 - m, 2.2); // 처음엔 빨리, 점점 천천히
+      const half = Math.round(hw) + 2, edge = Math.round(hw) - 2;
+      const lowest = {};
+      for (let x = -half; x < half; x++) {
+        const ax = x < 0 ? -x - 1 : x;
+        const over = Math.max(0, ax - edge);                    // 패티 밖으로 나온 정도 (0~3)
+        const outer = ax === half - 1;                          // 맨 바깥 칸
+        const X = cx + x;
+        // 윗면과 몸통 (두께 2)
+        f.px(X, top, over && em > 0.3 && outer ? C[2] : hash2(x, 0, s) < 0.13 ? C[4] : C[3]);
+        f.px(X, top + 1, C[2]);
+        let bottom = top + 1;
+        if (over) {
+          // 처지는 가장자리: 바깥으로 갈수록 더 길게, 속이 꽉 찬 덩어리
+          const droop = Math.round(over * (0.9 + 0.6 * over) * em * 0.75);
+          for (let y = 2; y <= 1 + droop; y++) {
+            const lastRow = y === 1 + droop;
+            const c = lastRow ? C[1] : outer ? (x < 0 ? C[2] : C[1]) : C[2];
+            f.px(X, top + y, c);
+          }
+          if (outer && droop > 0 && x < 0) f.px(X, top + 1, C[3]); // 왼쪽 위에서 빛
+          bottom = top + 1 + droop;
+        } else if (hash2(x, 7, s) < em * 0.75) {
+          // 녹아서 패티 윗면 틈으로 스며듦
+          f.px(X, top + 2, hash2(x, 8, s) < 0.5 ? C[2] : C[1]);
+          bottom = top + 2;
+        }
+        lowest[x] = bottom;
+      }
+      // 방울: 양쪽 가장자리는 길게, 가운데는 짧게. 시작 시점이 조금씩 다르다
+      const drips = [
+        { x: -half + 1, max: 3 + Math.floor(hash2(1, 4, s) * 3), d: 0.35 + hash2(1, 5, s) * 0.15 },
+        { x: half - 3, max: 2 + Math.floor(hash2(2, 4, s) * 3), d: 0.45 + hash2(2, 5, s) * 0.2 },
+        { x: Math.round((hash2(3, 6, s) - 0.5) * hw), max: 2, d: 0.6 + hash2(3, 5, s) * 0.2 },
+      ];
+      for (const dp of drips) {
+        const g = clamp((m - dp.d) / (1 - dp.d));
+        if (g <= 0) continue;
+        const len = Math.round(dp.max * (1 - Math.pow(1 - g, 3)));
+        const y0 = (lowest[dp.x] ?? yb) + 1, X = cx + dp.x;
+        for (let k = 0; k < len; k++) {
+          const last = k === len - 1;
+          if (k === 0 && len > 1) { f.px(X, y0, C[2]); f.px(X + 1, y0, C[1]); }      // 뿌리는 굵게
+          else if (last) { f.px(X, y0 + k, C[3]); f.px(X + 1, y0 + k, C[1]); f.px(X, y0 + k + 1, C[1]); } // 맺힌 방울
+          else f.px(X, y0 + k, C[2]);                                                // 가는 줄기
         }
       }
-      f.px(cx - hw - 1, top + 1, P.cheddar[2]);
       break;
     }
     case 'blue': {

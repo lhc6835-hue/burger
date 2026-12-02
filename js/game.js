@@ -349,9 +349,12 @@ function refreshSlotUi() {
     if (isP) {
       const v = (it.a + it.b) / 2;
       if (S.thermo) {
-        lbl.textContent = `${pattyShort(it.k)} · ${doneLabel(doneCat(v))} ${Math.round(v * 100)}`;
-        el.querySelector('[data-m]').style.left = `${clamp(v / PATTY_MAX) * 100}%`;
-        el.querySelector('[data-u]').style.left = `${clamp(it.a / PATTY_MAX) * 100}%`;
+        // 게이지와 단계 이름은 '탄'까지. 그 너머는 숫자만 계속 올라간다
+        lbl.textContent = `${pattyShort(it.k)} · ${doneLabel(Math.min(4, doneCat(v)))} ${Math.round(v * 100)}`;
+        const m = el.querySelector('[data-m]');
+        m.style.left = `${clamp(v) * 100}%`;
+        m.classList.toggle('over', v > 1);
+        el.querySelector('[data-u]').style.left = `${clamp(it.a) * 100}%`;
       } else lbl.textContent = pattyShort(it.k);
     } else {
       if (S.thermo) {
@@ -607,7 +610,7 @@ function drawBoard(time) {
       const w = 6 + 16 * pose.fall, a = 0.32 * pose.fall;
       for (let x = -w; x <= w; x++) f.blend(BC + x, Math.round(yb) - 1, 0x000000, a * (1 - Math.abs(x) / (w + 1)));
     }
-    const Ld = M.melt ? { ...L, melt: pose.landed ? clamp(pose.s / M.melt) : 0.15 } : L;
+    const Ld = M.melt ? { ...L, melt: pose.landed ? clamp(pose.s / M.melt) : 0 } : L;
     if (pose.settled && (pose.reveal == null || pose.reveal >= 1)) drawLayer(f, Ld, BC, Math.round(yb), 44, time);
     else drawPosed(f, (sf, ax, ay) => drawLayer(sf, Ld, ax, ay, 44, time), BC, yb, pose, pose.reveal ?? 1);
     if (M.drizzle) drawSauceBottle(f, L, M, pose, yb - h, now);
@@ -1369,7 +1372,7 @@ function drawTitle(dt) {
     if (M.pieces) drawPieces(f, (sf, ax, ay) => drawLayer(sf, L, ax, ay, 46, titleT), TW / 2, yb, L, M, tt);
     else {
       const pose = layerPose(M, tt);
-      const Ld = M.melt ? { ...L, melt: pose.landed ? clamp(pose.s / M.melt) : 0.15 } : L;
+      const Ld = M.melt ? { ...L, melt: pose.landed ? clamp(pose.s / M.melt) : 0 } : L;
       if (pose.settled) drawLayer(f, Ld, TW / 2, Math.round(yb), 46, titleT);
       else drawPosed(f, (sf, ax, ay) => drawLayer(sf, Ld, ax, ay, 46, titleT), TW / 2, yb, pose);
     }
