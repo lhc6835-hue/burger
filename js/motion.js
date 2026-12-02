@@ -11,7 +11,8 @@ const LEAF = { h0: 42, T: 0.58, flutter: 1, sway: 4, swayF: 8, squash: 0.08, fre
 const CHEESE = { h0: 38, T: 0.46, flutter: 1, sway: 2.5, swayF: 7, squash: 0.12, freq: 16, damp: 10, kick: 0.5, land: 'cheese', melt: 0.9 };
 const GOLD = { h0: 36, T: 0.75, flutter: 1, sway: 5, swayF: 6, squash: 0.05, freq: 14, damp: 10, kick: 0.2, land: 'sparkle' };
 const EGG = { h0: 42, T: 0.3, squash: 0.32, freq: 13, damp: 4.2, kick: 1.1, land: 'egg' };
-const SAUCE = { drizzle: 0.34, land: 'drops', kick: 0 };
+// 소스: 병이 들어오고(enter) → 왼쪽에서 오른쪽으로 짜고(pour) → 빠져나간다(exit). 착지 = 다 짠 순간
+const SAUCE = { drizzle: true, enter: 0.16, pour: 0.5, exit: 0.22, T: 0.66, land: 'drops', kick: 0.3 };
 
 export const MOTION = {
   beef: HEAVY, chicken: HEAVY, wagyu: HEAVY,
@@ -25,7 +26,10 @@ export const motionOf = (L, kind) => (kind === 'bun' ? BUN : MOTION[L.k] || MEDI
 
 // 시간 t(내려놓은 뒤 경과)에서의 상태
 export function layerPose(M, t) {
-  if (M.drizzle) return { dx: 0, dy: 0, sx: 1, sy: 1, landed: t >= M.drizzle, reveal: clamp(t / M.drizzle), settled: t >= M.drizzle, fall: 1, s: t - M.drizzle };
+  if (M.drizzle) {
+    const done = t >= M.T;
+    return { dx: 0, dy: 0, sx: 1, sy: 1, landed: done, settled: done, reveal: ease.inOutSine(clamp((t - M.enter) / M.pour)), fall: 1, s: t - M.T, t };
+  }
   if (t < M.T) {
     const p = clamp(t / M.T);
     let dy, dx = 0, sx = 1, sy = 1;
@@ -84,4 +88,22 @@ export function drawPosed(f, draw, cx, yb, pose, reveal = 1) {
         if (j >= 0) { f.l[j * 3] += scratch.l[l]; f.l[j * 3 + 1] += scratch.l[l + 1]; f.l[j * 3 + 2] += scratch.l[l + 2]; }
       }
     }
+}
+
+// 소스 병의 위치 (t: 시작 후 경과). 왼쪽 끝 x0에서 오른쪽 끝 x1까지 지나간다
+export function bottlePath(M, t, x0, x1, tipY) {
+  if (t < M.enter) {
+    const p = ease.outQuart(clamp(t / M.enter));
+    return { x: x0 - 14 * (1 - p), y: tipY - 34 * (1 - p), squeeze: 0, pouring: false, visible: true };
+  }
+  if (t < M.enter + M.pour) {
+    const p = (t - M.enter) / M.pour;
+    const x = x0 + (x1 - x0) * ease.inOutSine(p);
+    const squeeze = Math.min(1, p * 5) * (0.8 + 0.2 * Math.sin(t * 40));
+    return { x, y: tipY + Math.sin(p * Math.PI * 3) * 0.8, squeeze, pouring: true, p, visible: true };
+  }
+  const e = t - M.enter - M.pour;
+  if (e > M.exit) return { visible: false };
+  const p = ease.inQuad(clamp(e / M.exit));
+  return { x: x1 + 16 * p, y: tipY - 44 * p, squeeze: 0.6 * (1 - p), pouring: false, visible: true, tail: e };
 }

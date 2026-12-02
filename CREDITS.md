@@ -10,6 +10,8 @@
 | `pop.mp3` | [pop!](https://opengameart.org/content/pop) | 0f9ran | CC0 |
 | `flip.mp3` | [3 Pop Sounds](https://opengameart.org/content/3-pop-sounds) | wubitog | CC0 |
 | `coin1~2.mp3`, `unlock.mp3`, `book.mp3`, `locked.mp3`, `trash.mp3` | [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | CC0 |
+| `squirt1~3.mp3`, `splt1.mp3` | [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) (slime_03, 09, 05, 16) | rubberduck | CC0 |
+| `splt2.mp3` | [Squish Sounds Effects](https://opengameart.org/content/squish-sounds-effects) (squishpop) | EZduzziteh | CC0 |
 | `stove.mp3` | [stove switch](https://opengameart.org/content/stove-switch) | TinyWorlds | CC0 |
 | `jingle0~5.mp3` | [85 Short music jingles](https://opengameart.org/content/85-short-music-jingles) | Kenney | CC0 |
 

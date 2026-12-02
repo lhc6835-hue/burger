@@ -514,6 +514,20 @@ function drawBottle(f, k, cx, yb) {
   f.px(cx - 1, top - 7, shade(cc, 0.8)); f.px(cx - 1, top - 6, cc); f.px(cx, top - 6, shade(cc, 0.7));
   for (let x = -3; x <= 2; x++) f.px(cx + x, top + 9, pickStep(r, 2)); // 라벨 위 소스 방울 표시
 }
+
+// 거꾸로 든 소스 병 (노즐 끝이 tipX, tipY). squeeze 0..1: 병 몸통 가운데를 꾹 쥔 정도
+export function drawBottleDown(f, k, tipX, tipY, squeeze = 0) {
+  const cx = tipX + 1; // 노즐은 병 가운데보다 1px 왼쪽
+  const g = {
+    px(x, y, c) {
+      // 원래 그림(바로 선 병, yb=0)을 위아래로 뒤집고, 몸통 가운데를 좁힌다
+      const prof = y <= -1 && y >= -17 ? Math.max(0, 1 - Math.abs(y + 9) / 8) : 0;
+      const nx = Math.round(cx - 0.5 + (x - cx + 0.5) * (1 - 0.32 * squeeze * prof));
+      f.px(nx, tipY - 24 - y, c);
+    },
+  };
+  drawBottle(g, k, cx, 0);
+}
 export function ingredientIcon(k) {
   const w = 34, h = 26;
   const f = new Frame(w, h);

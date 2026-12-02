@@ -1,5 +1,5 @@
 // 효과음과 배경음악: 외부 CC0 녹음 파일을 재생한다 (출처는 CREDITS.md).
-const SFX = ['pop', 'flip', 'coin1', 'coin2', 'unlock', 'book', 'locked', 'trash', 'stove', 'sizzle_loop', 'sizzle_hit',
+const SFX = ['squirt1', 'squirt2', 'squirt3', 'splt1', 'splt2', 'pop', 'flip', 'coin1', 'coin2', 'unlock', 'book', 'locked', 'trash', 'stove', 'sizzle_loop', 'sizzle_hit',
   'chop1', 'chop2', 'chop3', 'plate1', 'plate2', 'jingle0', 'jingle1', 'jingle2', 'jingle3', 'jingle4', 'jingle5'];
 
 let ctx = null, master = null, loopGain = null, loopSrc = null;
@@ -106,10 +106,14 @@ export const sfx = {
       case 'cheese': play(pick('chop2', 'chop3'), { vol: 0.3, rate: 1.3 * up }); break;
       case 'egg': play('flip', { vol: 0.45, rate: 0.62 * jitter(0.04) }); break;
       case 'sparkle': play('unlock', { vol: 0.35, rate: 1.2 }); break;
-      case 'drops': play('pop', { vol: 0.2, rate: 0.8 }); break;
+      case 'drops': play(pick('splt1', 'splt2'), { vol: 0.55, rate: jitter(0.06) }); break;
     }
   },
-  squirt() { play('pop', { vol: 0.35, rate: 0.42 * jitter(0.05) }); play('pop', { vol: 0.2, rate: 0.5, delay: 0.12 }); },
+  // 소스 짜는 소리: 걸쭉한 소스는 낮게, 묽은 소스는 높게
+  squirt(k = 'ketchup') {
+    const thick = { ketchup: 1, mustard: 1.06, mayo: 0.86, bbq: 0.82, sriracha: 1.14 }[k] || 1;
+    play(pick('squirt1', 'squirt2', 'squirt3'), { vol: 0.8, rate: thick * jitter(0.04) });
+  },
   squish() { play(pick('chop1', 'chop2'), { vol: 0.45, rate: 0.8 }); },
   trash() { play('trash', { vol: 0.8 }); },
   coin() { play(pick('coin1', 'coin2'), { vol: 0.8 }); },

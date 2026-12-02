@@ -1,7 +1,7 @@
 import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pickStep, shade, TAU, frameToCanvas } from './engine.js';
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
-import { drawLayer, drawBurger, drawPattyTop, drawBunTop, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
-import { motionOf, layerPose, kickAt, drawPosed } from './motion.js';
+import { drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
+import { motionOf, layerPose, kickAt, drawPosed, bottlePath } from './motion.js';
 import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, descOf, hintOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
 import { unlock as audioUnlock, sizzle, sfx, setEnabled, setMusic } from './audio.js';
@@ -393,7 +393,6 @@ function addToBoard(L) {
   if (!board.layers.length) { toast(t('toast.needBun')); sfx.error(); return false; }
   if (board.layers.length >= MAX_LAYERS - 1) { toast(t('toast.max')); sfx.error(); return false; }
   board.layers.push({ ...L, seed: rng.int(1, 9999), at: nowS() });
-  if (INGS[L.k].kind === 'sauce') sfx.squirt();
   afterBoardChange();
   return true;
 }
@@ -413,6 +412,33 @@ function afterBoardChange() {
   $('#serveBtn').disabled = !board.layers.length || serving;
   $('#popBtn').disabled = !board.layers.length || serving;
   $('#clearBtn').disabled = !board.layers.length || serving;
+}
+
+// 소스 병: 거꾸로 들고 꾹 짜면서 왼쪽에서 오른쪽으로 지나간다
+function drawSauceBottle(f, L, M, pose, topY, now) {
+  const t = pose.t;
+  const tipY = topY - 9;
+  const bp = bottlePath(M, t, BC - 21, BC + 21, tipY);
+  if (!bp.visible) return;
+  const ramp = SAUCE[L.k];
+  if (bp.pouring && !L.squirted) { L.squirted = true; sfx.squirt(L.k); }
+  const bx = Math.round(bp.x), by = Math.round(bp.y);
+  // 소스 줄기: 노즐에서 버거 윗면까지, 살짝 흔들리며
+  if (bp.pouring) {
+    for (let y = by + 1; y < topY; y++) {
+      const wob = Math.round(Math.sin(now * 38 + y * 0.9) * 0.6);
+      f.px(bx + wob, y, ramp[2]);
+      if (y < by + 4) f.px(bx + wob - 1, y, ramp[3]);
+    }
+    // 떨어지는 지점에서 튀는 방울
+    if (rng.chance(0.35)) bParts.spawn({ kind: K.CRUMB, x: bx, y: topY - 1, vx: rng.range(-35, 35), vy: rng.range(-45, -15), g: 380, life: rng.range(0.2, 0.4), color: ramp[rng.int(1, 3)], floor: topY + 1 });
+    f.px(bx - 1, topY - 1, ramp[2]); f.px(bx + 1, topY - 1, ramp[1]);
+  } else if (bp.tail != null && bp.tail < 0.12) {
+    // 마지막 한 방울
+    const dropY = Math.round(by + 2 + (bp.tail / 0.12) * (topY - by - 2));
+    f.px(bx - 16 * 0, dropY, ramp[2]); f.px(bx, dropY + 1, ramp[1]);
+  }
+  drawBottleDown(f, L.k, bx, by, bp.squeeze);
 }
 
 // 착지 효과: 파티클과 소리
@@ -450,7 +476,7 @@ function drawBoard(time) {
   const f = boardScr.f;
   const now = nowS();
   const total = stackHeight(board.layers) + (board.lid ? 12 : 0);
-  const want = Math.max(0, total - (PLATE_Y - 22));
+  const want = Math.max(0, total - (PLATE_Y - 40)); // 위쪽에 소스 병이 들어올 자리
   boardCam = lerp(boardCam, want, 0.12);
   if (!boardBg) { boardBg = new Frame(BW, BH); paintWall(boardBg, 0, 0, BW, BH); paintCounter(boardBg, PLATE_Y - 8, BW, BH - PLATE_Y + 8); }
   f.c.set(boardBg.c);
@@ -464,7 +490,7 @@ function drawBoard(time) {
   let prevLand = -Infinity;
   const items = board.layers.map((L) => {
     const kind = INGS[L.k].kind, M = motionOf(L, kind);
-    const T = M.drizzle || M.T;
+    const T = M.T;
     const land = Math.max(L.at + T, prevLand + 0.05);
     prevLand = land;
     return { L, M, kind, pose: layerPose(M, now - (land - T)), h: layerH(L) };
@@ -493,6 +519,7 @@ function drawBoard(time) {
     const Ld = M.melt ? { ...L, melt: pose.landed ? clamp(pose.s / M.melt) : 0.15 } : L;
     if (pose.settled && (pose.reveal == null || pose.reveal >= 1)) drawLayer(f, Ld, BC, Math.round(yb), 44, time);
     else drawPosed(f, (sf, ax, ay) => drawLayer(sf, Ld, ax, ay, 44, time), BC, yb, pose, pose.reveal ?? 1);
+    if (M.drizzle) drawSauceBottle(f, L, M, pose, yb - h, now);
     // 뜨거운 패티에서 김
     const age = now - L.at;
     if (kind === 'patty' && (L.a + L.b) / 2 > 0.15 && age < 8 && age > 0.4 && rng.chance(0.05)) {
