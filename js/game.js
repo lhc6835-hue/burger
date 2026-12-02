@@ -1,6 +1,6 @@
 import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pickStep, shade, TAU, frameToCanvas } from './engine.js';
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
-import { topProfile, drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
+import { topProfile, scatterLayout, layerAdvance, drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
 import { motionOf, layerPose, kickAt, drawPosed, drawPieces, bottlePath, totalTime, cheeseBend, cheeseMelt } from './motion.js';
 import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, PATTY_MAX, DONE_CUT, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, subOf, descOf, hintOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
@@ -574,7 +574,7 @@ function drawBoard(time) {
   });
   const base = [];
   let acc = PLATE_Y;
-  for (const it of items) { base.push(acc); acc -= it.h; }
+  items.forEach((it, i) => { base.push(acc); acc -= layerAdvance(it.L, items[i - 1] && items[i - 1].L); });
   // 착지 충격으로 아래 버거가 젤리처럼 눌림 (바닥은 고정, 위로 갈수록 더 많이 움직임)
   const dip = items.map(() => 0);
   items.forEach((it, i) => {
@@ -590,9 +590,11 @@ function drawBoard(time) {
     if (M.pieces) {
       // 조각마다 따로 떨어진다
       const settledAll = L.landed && L.piecesSettled;
-      if (settledAll) drawLayer(f, L, BC, Math.round(yb), 44, time);
+      const Lu = { ...L, under: i > 0 ? topProfile(items[i - 1].L, 44) : null };
+      if (settledAll) drawLayer(f, Lu, BC, Math.round(yb), 44, time);
       else {
-        const r = drawPieces(f, (sf, ax, ay) => drawLayer(sf, L, ax, ay, 44, time), BC, yb, L, M, it.t);
+        const n = scatterLayout(L, 44).pieces.length;
+        const r = drawPieces(f, (sf, ax, ay, only) => drawLayer(sf, { ...Lu, only }, ax, ay, 44, time), BC, yb, L, M, it.t, n);
         L.kick = r.kick;
         for (const x of r.landed) onPieceLand(L, M, x, yb - h, i);
         if (r.all) L.landed = true;
@@ -1366,11 +1368,10 @@ function drawTitle(dt) {
   });
   TITLE_STACK.forEach((L, i) => {
     const kind = INGS[L.k].kind, M = motionOf(L, kind), tt = titleT - L.at;
-    const h = layerH(L);
     const yb = acc + dip * (i / TITLE_STACK.length);
-    acc -= h;
+    acc -= layerAdvance(L, TITLE_STACK[i - 1]);
     if (tt < 0) return;
-    if (M.pieces) drawPieces(f, (sf, ax, ay) => drawLayer(sf, L, ax, ay, 46, titleT), TW / 2, yb, L, M, tt);
+    if (M.pieces) drawPieces(f, (sf, ax, ay, only) => drawLayer(sf, { ...L, only, under: i > 0 ? topProfile(TITLE_STACK[i - 1], 46) : null }, ax, ay, 46, titleT), TW / 2, yb, L, M, tt, scatterLayout(L, 46).pieces.length);
     else {
       const pose = layerPose(M, tt);
       const Ld = M.melt ? { ...L, melt: cheeseMelt(M, pose), bend: cheeseBend(pose), under: i > 0 ? topProfile(TITLE_STACK[i - 1], 46) : null } : L;
