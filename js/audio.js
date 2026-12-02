@@ -109,6 +109,13 @@ export const sfx = {
       case 'drops': play(pick('splt1', 'splt2'), { vol: 0.55, rate: jitter(0.06) }); break;
     }
   },
+  // 여러 조각 재료의 조각 하나가 닿을 때: 작고 가볍게, 매번 조금씩 다르게
+  piece(k, depth = 0) {
+    const up = 1 + Math.min(depth, 20) * 0.006;
+    const r = { tomato: 1.0, onion: 1.25, pickle: 1.3, mushroom: 1.15, jalapeno: 1.35, avocado: 1.05, truffle: 1.2 }[k] || 1.2;
+    play(pick('chop1', 'chop2', 'chop3'), { vol: 0.32 + Math.random() * 0.12, rate: r * jitter(0.08) * up });
+    if (k === 'tomato') play('pop', { vol: 0.15, rate: 0.55 * jitter(0.1) });
+  },
   // 소스 짜는 소리: 걸쭉한 소스는 낮게, 묽은 소스는 높게
   squirt(k = 'ketchup') {
     const thick = { ketchup: 1, mustard: 1.06, mayo: 0.86, bbq: 0.82, sriracha: 1.14 }[k] || 1;

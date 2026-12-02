@@ -1,7 +1,7 @@
 import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pickStep, shade, TAU, frameToCanvas } from './engine.js';
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
 import { drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
-import { motionOf, layerPose, kickAt, drawPosed, bottlePath } from './motion.js';
+import { motionOf, layerPose, kickAt, drawPosed, drawPieces, bottlePath, totalTime } from './motion.js';
 import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, descOf, hintOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
 import { unlock as audioUnlock, sizzle, sfx, setEnabled, setMusic } from './audio.js';
@@ -441,6 +441,14 @@ function drawSauceBottle(f, L, M, pose, topY, now) {
   drawBottleDown(f, L.k, bx, by, bp.squeeze);
 }
 
+// 조각 하나가 착지할 때 (작은 효과)
+function onPieceLand(L, M, x, y, depth) {
+  const color = M.land === 'juice' ? 0xf05e44 : LAND_COLOR(L);
+  for (let k = 0; k < 2; k++) bParts.spawn({ kind: M.land === 'juice' ? K.SPARK : K.CRUMB, x: x + rng.range(-4, 4), y: y + 1, vx: rng.range(-35, 35), vy: rng.range(-60, -20), g: 420, life: rng.range(0.25, 0.5), color, color2: 0x9a1a1c, floor: PLATE_Y + 2, tail: 0.015, lit: false });
+  if (M.land === 'sparkle') bParts.spawn({ kind: K.STAR, x, y: y - 1, life: 0.5, size: 1, color: 0xffe8c0 });
+  sfx.piece(L.k, depth);
+}
+
 // 착지 효과: 파티클과 소리
 const LAND_COLOR = (L) => (PALETTE[{ onionring: 'ring', egg: 'eggW' }[L.k] || L.k] || SAUCE[L.k] || [0, 0, 0xd9b98a])[2];
 function onLand(L, M, kind, y, depth) {
@@ -490,10 +498,11 @@ function drawBoard(time) {
   let prevLand = -Infinity;
   const items = board.layers.map((L) => {
     const kind = INGS[L.k].kind, M = motionOf(L, kind);
-    const T = M.T;
+    const T = totalTime(M);
     const land = Math.max(L.at + T, prevLand + 0.05);
     prevLand = land;
-    return { L, M, kind, pose: layerPose(M, now - (land - T)), h: layerH(L) };
+    const t = now - (land - T);
+    return { L, M, kind, t, pose: M.pieces ? null : layerPose(M, t), h: layerH(L) };
   });
   const base = [];
   let acc = PLATE_Y;
@@ -501,7 +510,7 @@ function drawBoard(time) {
   // 착지 충격으로 아래 버거가 젤리처럼 눌림 (바닥은 고정, 위로 갈수록 더 많이 움직임)
   const dip = items.map(() => 0);
   items.forEach((it, i) => {
-    const k = kickAt(it.M, it.pose.s);
+    const k = it.pose ? kickAt(it.M, it.pose.s) : it.L.kick || 0;
     if (!k) return;
     const hi = Math.max(1, PLATE_Y - base[i]);
     for (let j = 0; j <= i; j++) dip[j] += k * ((PLATE_Y - base[j]) / hi);
@@ -510,6 +519,19 @@ function drawBoard(time) {
   items.forEach((it, i) => {
     const { L, M, kind, pose, h } = it;
     const yb = base[i] + dip[i];
+    if (M.pieces) {
+      // 조각마다 따로 떨어진다
+      const settledAll = L.landed && L.piecesSettled;
+      if (settledAll) drawLayer(f, L, BC, Math.round(yb), 44, time);
+      else {
+        const r = drawPieces(f, (sf, ax, ay) => drawLayer(sf, L, ax, ay, 44, time), BC, yb, L, M, it.t);
+        L.kick = r.kick;
+        for (const x of r.landed) onPieceLand(L, M, x, yb - h, i);
+        if (r.all) L.landed = true;
+        L.piecesSettled = r.all && r.settled;
+      }
+      return;
+    }
     if (pose.landed && !L.landed) { L.landed = true; onLand(L, M, kind, yb - h, i); }
     // 떨어지는 동안 착지 지점에 그림자
     if (!pose.landed && !M.drizzle && i > 0) {
@@ -571,7 +593,7 @@ function serve() {
   setTimeout(finishServe, 760);
 }
 function finishServe() {
-  const stack = board.layers.map(({ at, landed, ...l }) => l);
+  const stack = board.layers.map(({ at, landed, pl, kick, piecesSettled, squirted, ...l }) => l);
   serving = false;
   const { entry, b } = classify(stack);
   const { price, notes } = salePrice(entry, b);

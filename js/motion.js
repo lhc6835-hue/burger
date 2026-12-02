@@ -1,5 +1,5 @@
 // 조립대에 재료를 내려놓는 움직임. 재료마다 무게감이 다르다.
-import { clamp, ease, Frame } from './engine.js';
+import { clamp, ease, Frame, hash2 } from './engine.js';
 
 // h0: 떨어지기 시작하는 높이(px)  T: 낙하 시간  flutter: 나풀거림(0/1)
 // sway/swayF: 좌우 흔들림  squash: 착지 때 눌림 정도  freq/damp: 출렁임 주파수와 감쇠
@@ -16,13 +16,19 @@ const SAUCE = { drizzle: true, enter: 0.16, pour: 0.5, exit: 0.22, T: 0.66, land
 
 export const MOTION = {
   beef: HEAVY, chicken: HEAVY, wagyu: HEAVY,
-  lettuce: LEAF, onion: { ...LEAF, h0: 40, T: 0.45, sway: 2.5 }, gold: GOLD,
+  lettuce: LEAF, gold: GOLD,
   cheddar: CHEESE, blue: { ...MEDIUM, land: 'bits' },
-  egg: EGG, tomato: { ...MEDIUM, land: 'juice' },
+  egg: EGG, tomato: { ...MEDIUM, land: 'juice', pieces: 2, even: true },
+  // 여러 조각으로 된 재료: 조각마다 따로 떨어진다
+  onion: { ...MEDIUM, pieces: 4, land: 'bits' }, pickle: { ...MEDIUM, pieces: 3 }, mushroom: { ...MEDIUM, pieces: 3 },
+  jalapeno: { ...MEDIUM, pieces: 4 }, avocado: { ...MEDIUM, pieces: 3, even: true }, truffle: { ...MEDIUM, pieces: 4, land: 'sparkle' },
   bacon: { ...MEDIUM, squash: 0.2, kick: 1.2 }, onionring: { ...MEDIUM, squash: 0.22, kick: 1.3 },
   ketchup: SAUCE, mustard: SAUCE, mayo: SAUCE, bbq: SAUCE, sriracha: SAUCE,
 };
 export const motionOf = (L, kind) => (kind === 'bun' ? BUN : MOTION[L.k] || MEDIUM);
+export const PIECE_SPREAD = 0.24; // 첫 조각과 마지막 조각 사이 시간
+// 레이어 전체가 다 내려앉기까지 걸리는 시간
+export const totalTime = (M) => M.T + (M.pieces ? PIECE_SPREAD + 0.04 : 0);
 
 // 시간 t(내려놓은 뒤 경과)에서의 상태
 export function layerPose(M, t) {
@@ -59,25 +65,23 @@ export function kickAt(M, s) {
   return M.kick * Math.exp(-7 * s) * Math.cos(17 * s);
 }
 
-// 레이어 하나를 임시 프레임에 그린 뒤 바닥 가운데를 기준으로 늘리거나 눌러서 옮겨 그린다
+// 레이어를 임시 프레임에 그린 뒤 늘리거나 눌러서 옮겨 그린다
 const SW = 80, SH = 56, AX = 40, AY = 44;
 const scratch = new Frame(SW, SH);
-export function drawPosed(f, draw, cx, yb, pose, reveal = 1) {
-  scratch.clear();
-  draw(scratch, AX, AY);
-  const { sx, sy } = pose;
-  const ax = cx + pose.dx, ay = yb + pose.dy;
-  // 그려진 영역 찾기
+
+function bounds(cx0 = 0, cx1 = SW - 1) {
   let x0 = SW, x1 = -1, y0 = SH, y1 = -1;
-  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) if (scratch.c[(y * SW + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  if (x1 < 0) return;
-  const revealX = x0 + (x1 - x0 + 1) * reveal;
-  const dx0 = Math.floor(ax + (x0 - AX) * sx) - 1, dx1 = Math.ceil(ax + (x1 + 1 - AX) * sx) + 1;
-  const dy0 = Math.floor(ay + (y0 - AY) * sy) - 1, dy1 = Math.ceil(ay + (y1 + 1 - AY) * sy) + 1;
+  for (let y = 0; y < SH; y++) for (let x = cx0; x <= cx1; x++) if (scratch.c[(y * SW + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 < 0 ? null : { x0, x1, y0, y1 };
+}
+// scratch의 [r.x0..r.x1] 영역을, 원래 기준점 (srcAX, AY)이 화면의 (ax, ay)에 오도록 그린다
+function blit(f, r, srcAX, ax, ay, sx, sy, revealX = Infinity) {
+  const dx0 = Math.floor(ax + (r.x0 - srcAX) * sx) - 1, dx1 = Math.ceil(ax + (r.x1 + 1 - srcAX) * sx) + 1;
+  const dy0 = Math.floor(ay + (r.y0 - AY) * sy) - 1, dy1 = Math.ceil(ay + (r.y1 + 1 - AY) * sy) + 1;
   for (let Y = dy0; Y <= dy1; Y++)
     for (let X = dx0; X <= dx1; X++) {
-      const u = Math.floor(AX + (X + 0.5 - ax) / sx), v = Math.floor(AY + (Y + 0.5 - ay) / sy);
-      if (u < 0 || v < 0 || u >= SW || v >= SH || u >= revealX) continue;
+      const u = Math.floor(srcAX + (X + 0.5 - ax) / sx), v = Math.floor(AY + (Y + 0.5 - ay) / sy);
+      if (u < r.x0 || u > r.x1 || v < 0 || v >= SH || u >= revealX) continue;
       const i = v * SW + u, a = scratch.c[i * 4 + 3];
       if (!a) continue;
       const c = (scratch.c[i * 4] << 16) | (scratch.c[i * 4 + 1] << 8) | scratch.c[i * 4 + 2];
@@ -88,6 +92,79 @@ export function drawPosed(f, draw, cx, yb, pose, reveal = 1) {
         if (j >= 0) { f.l[j * 3] += scratch.l[l]; f.l[j * 3 + 1] += scratch.l[l + 1]; f.l[j * 3 + 2] += scratch.l[l + 2]; }
       }
     }
+}
+
+export function drawPosed(f, draw, cx, yb, pose, reveal = 1) {
+  scratch.clear();
+  draw(scratch, AX, AY);
+  const r = bounds();
+  if (!r) return;
+  blit(f, r, AX, cx + pose.dx, yb + pose.dy, pose.sx, pose.sy, r.x0 + (r.x1 - r.x0 + 1) * reveal);
+}
+
+// 조각별 떨어지는 계획 (재료와 seed로 정해져서 매 프레임 같다)
+function piecePlan(L, M, i, n) {
+  const h = (k) => hash2(L.seed || 1, i * 7 + k, 91);
+  // 떨어지는 순서를 섞는다
+  const order = [...Array(n).keys()].sort((a, b) => hash2(L.seed || 1, a, 17) - hash2(L.seed || 1, b, 17)).indexOf(i);
+  return {
+    delay: (n > 1 ? order / (n - 1) : 0) * PIECE_SPREAD + h(1) * 0.04,
+    M: { ...M, h0: M.h0 * (0.85 + 0.4 * h(2)), T: M.T * (0.9 + 0.25 * h(3)), squash: M.squash * (0.8 + 0.5 * h(4)) },
+    drift: (h(5) - 0.5) * 10,
+    spin: 9 + h(6) * 9,
+    phase: h(7) * 6.28,
+  };
+}
+
+// 조각마다 따로 떨어뜨린다. 반환: { landed: 새로 착지한 조각들의 화면 x, all: 전부 내려앉았는지, kick: 아래 버거 충격 }
+export function drawPieces(f, draw, cx, yb, L, M, t) {
+  scratch.clear();
+  draw(scratch, AX, AY);
+  const full = bounds();
+  const out = { landed: [], all: true, settled: true, kick: 0 };
+  if (!full) return out;
+  const n = M.pieces;
+  // 빈 세로줄로 조각 나누기 (붙어 있는 재료는 균등하게)
+  let segs = [];
+  if (!M.even) {
+    let run = null;
+    for (let x = full.x0; x <= full.x1 + 1; x++) {
+      let any = false;
+      if (x <= full.x1) for (let y = 0; y < SH; y++) if (scratch.c[(y * SW + x) * 4 + 3]) { any = true; break; }
+      if (any && run == null) run = x;
+      if (!any && run != null) { segs.push([run, x - 1]); run = null; }
+    }
+  }
+  if (segs.length !== n) {
+    segs = [];
+    const w = (full.x1 - full.x0 + 1) / n;
+    for (let i = 0; i < n; i++) segs.push([Math.round(full.x0 + i * w), Math.round(full.x0 + (i + 1) * w) - 1]);
+  }
+  L.pl = L.pl || 0;
+  segs.forEach(([a, b], i) => {
+    const plan = piecePlan(L, M, i, n);
+    const tt = t - plan.delay;
+    if (tt < 0) { out.all = false; out.settled = false; return; }
+    const pose = layerPose(plan.M, tt);
+    const r = bounds(a, b);
+    if (!r) return;
+    const pcx = (a + b + 1) / 2;
+    let { sx, sy, dx, dy } = pose;
+    if (!pose.landed) {
+      const p = pose.fall;
+      dx += plan.drift * (1 - p) * (1 - p);
+      // 떨어지며 빙글 뒤집히는 느낌 (가로로 좁아졌다 넓어졌다)
+      sx *= 1 - 0.45 * (1 - Math.abs(Math.cos(tt * plan.spin + plan.phase))) * (1 - p);
+      out.all = false;
+    } else if (!(L.pl & (1 << i))) {
+      L.pl |= 1 << i;
+      out.landed.push(cx + (pcx - AX));
+    }
+    if (!pose.settled) out.settled = false;
+    out.kick += kickAt({ kick: M.kick / n * 1.6 }, pose.s);
+    blit(f, r, pcx, cx + (pcx - AX) + dx, yb + dy, sx, sy);
+  });
+  return out;
 }
 
 // 소스 병의 위치 (t: 시작 후 경과). 왼쪽 끝 x0에서 오른쪽 끝 x1까지 지나간다
