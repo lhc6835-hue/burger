@@ -108,6 +108,26 @@ const HEIGHT = {
 };
 export const layerH = (L) => (L.r ? HEIGHT[L.r] : HEIGHT[L.k]);
 
+// 아래 재료 정보가 없을 때(아이콘 등) 쓰는 둥근 패티 모양: 가운데는 평평, 모서리는 둥글게
+const DEFAULT_UNDER = (edge) => { const u = {}; for (let x = -edge; x < edge; x++) { const ax = x < 0 ? -x - 1 : x; u[x] = ax >= edge - 1 ? 1 : 0; } return u; };
+// 레이어의 윗면 모양: 가로 위치(가운데 기준) → 맨 위 픽셀이 레이어 윗줄보다 몇 칸 아래인지
+const profCache = new Map();
+export function topProfile(L, w = 44) {
+  if (!L) return null;
+  const key = `${L.k}|${L.r || ''}|${L.seed}|${(L.a ?? 0).toFixed(2)}|${(L.b ?? 0).toFixed(2)}|${(L.t ?? 0).toFixed(2)}|${w}`;
+  let pr = profCache.get(key);
+  if (pr) return pr;
+  const W = w + 24, cx = Math.floor(W / 2), yb = 30;
+  const F = new Frame(W, 44);
+  const h = drawLayer(F, { ...L, melt: 1, bend: 1, under: null }, cx, yb, w, 0);
+  const top = yb - h;
+  pr = {};
+  for (let x = 0; x < W; x++) for (let y = Math.max(0, top - 3); y < F.h; y++) if (F.c[(y * W + x) * 4 + 3]) { pr[x - cx] = y - top; break; }
+  if (profCache.size > 800) profCache.clear();
+  profCache.set(key, pr);
+  return pr;
+}
+
 // ── 레이어 하나 그리기 (옆에서 본 모습). 반환: 높이 ──
 export function drawLayer(f, L, cx, yb, w, time = 0) {
   const h = layerH(L), s = L.seed || 1, hw = w / 2, top = yb - h;
@@ -130,42 +150,61 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
   if (kind === 'sauce') { drawSauce(f, SAUCE[L.k], cx, yb, w, s); return h; }
   switch (L.k) {
     case 'cheddar': {
-      // 치즈 한 장: 녹으면서(melt 0→1) 패티 윗면 틈으로 스며들고, 밖으로 나온 가장자리가 두툼하게 처지며, 방울이 흐른다
+      // 치즈 한 장이 아래 재료의 윗면 모양을 따라 휘어진다.
+      // bend: 0 평평 → 1 다 휘어짐 (착지 직후 살짝 넘쳤다가 자리 잡음), melt: 녹아서 스며들고 방울이 흐름
       const C = P.cheddar;
       const m = clamp(L.melt ?? 1);
-      const em = 1 - Math.pow(1 - m, 2.2); // 처음엔 빨리, 점점 천천히
-      const half = Math.round(hw) + 2, edge = Math.round(hw) - 2;
-      const lowest = {};
+      const bend = L.bend ?? 1;
+      const half = Math.round(hw) + 2;
+      const under = L.under || DEFAULT_UNDER(Math.round(hw) - 1);
+      let lo = Infinity, hi = -Infinity;
+      for (let x = -half; x < half; x++) if (under[x] != null) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      const ys = {}, lowest = {};
+      const bendIn = Math.max(0, bend);
       for (let x = -half; x < half; x++) {
-        const ax = x < 0 ? -x - 1 : x;
-        const over = Math.max(0, ax - edge);                    // 패티 밖으로 나온 정도 (0~3)
-        const outer = ax === half - 1;                          // 맨 바깥 칸
-        const X = cx + x;
-        // 윗면과 몸통 (두께 2)
-        f.px(X, top, over && em > 0.3 && outer ? C[2] : hash2(x, 0, s) < 0.13 ? C[4] : C[3]);
-        f.px(X, top + 1, C[2]);
-        let bottom = top + 1;
-        if (over) {
-          // 처지는 가장자리: 바깥으로 갈수록 더 길게, 속이 꽉 찬 덩어리
-          const droop = Math.round(over * (0.9 + 0.6 * over) * em * 0.75);
-          for (let y = 2; y <= 1 + droop; y++) {
-            const lastRow = y === 1 + droop;
-            const c = lastRow ? C[1] : outer ? (x < 0 ? C[2] : C[1]) : C[2];
-            f.px(X, top + y, c);
-          }
-          if (outer && droop > 0 && x < 0) f.px(X, top + 1, C[3]); // 왼쪽 위에서 빛
-          bottom = top + 1 + droop;
-        } else if (hash2(x, 7, s) < em * 0.75) {
-          // 녹아서 패티 윗면 틈으로 스며듦
-          f.px(X, top + 2, hash2(x, 8, s) < 0.5 ? C[2] : C[1]);
-          bottom = top + 2;
+        let off;
+        if (under[x] != null && x >= lo && x <= hi) {
+          // 윗면 굴곡 따라가기: 5칸 평균이라 1픽셀 요철은 무시하고 둥근 모서리만 따라간다
+          let sum = 0, n = 0;
+          for (let k = -2; k <= 2; k++) { const v = under[x + k]; if (v != null) { sum += v; n++; } }
+          off = Math.floor(clamp(sum / n, -2, 3) * bendIn + 0.35);
+        } else {
+          // 패티 밖으로 나온 부분: 모서리를 감싸며 최대 3칸까지만 처진다
+          const o = x < lo ? lo - x : x - hi;
+          const edgeOff = clamp(under[x < lo ? lo : hi] ?? 1, 0, 2);
+          if (bend < 0) off = o >= 3 ? -1 : 0;                                   // 떨어지는 중: 끝만 살짝 들림
+          else off = Math.min(3, Math.round(edgeOff * bend + o * 0.85 * bend + m * 0.6 * (o > 1 ? 1 : 0)));
+        }
+        ys[x] = top + off;
+      }
+      for (let x = -half; x < half; x++) {
+        const X = cx + x, y0 = ys[x];
+        const inside = under[x] != null && x >= lo && x <= hi;
+        // 옆 칸과 끊기지 않게 세로로 이어 채우기 (꺾이는 부분이 두툼한 덩어리가 되도록)
+        const nb = x < 0 ? ys[x + 1] : ys[x - 1];
+        const from = nb != null ? Math.min(y0, nb + 1) : y0;
+        for (let y = from; y <= y0 + 1; y++) {
+          let c;
+          if (y === y0 + 1) c = inside ? C[2] : C[1];                                     // 아랫면
+          else if (y === y0 && y === from) c = hash2(x >> 2, 0, s) < 0.12 ? C[4] : C[3];   // 윗면 (광택은 띄엄띄엄)
+          else c = x < 0 ? C[3] : C[2];                                                    // 꺾인 옆면, 왼쪽에서 빛
+          f.px(X, y, c);
+        }
+        let bottom = y0 + 1;
+        if (inside && bend > 0.4) {
+          // 아래 재료 윗면에 닿을 때까지 채워서 틈 없이 착 붙는다
+          const touch = yb + clamp(under[x], -2, 3) - 1;
+          for (let y = y0 + 2; y <= touch; y++) f.px(X, y, C[1]);
+          bottom = Math.max(bottom, touch);
+          // 녹아서 조금 더 스며듦
+          if (hash2(x, 7, s) < m * 0.6) { f.px(X, bottom + 1, hash2(x, 8, s) < 0.5 ? C[2] : C[1]); bottom += 1; }
         }
         lowest[x] = bottom;
       }
       // 방울: 양쪽 가장자리는 길게, 가운데는 짧게. 시작 시점이 조금씩 다르다
       const drips = [
-        { x: -half + 1, max: 3 + Math.floor(hash2(1, 4, s) * 3), d: 0.35 + hash2(1, 5, s) * 0.15 },
-        { x: half - 3, max: 2 + Math.floor(hash2(2, 4, s) * 3), d: 0.45 + hash2(2, 5, s) * 0.2 },
+        { x: -half + 1, max: 3 + Math.floor(hash2(1, 4, s) * 3), d: 0.3 + hash2(1, 5, s) * 0.15 },
+        { x: half - 2, max: 2 + Math.floor(hash2(2, 4, s) * 3), d: 0.4 + hash2(2, 5, s) * 0.2 },
         { x: Math.round((hash2(3, 6, s) - 0.5) * hw), max: 2, d: 0.6 + hash2(3, 5, s) * 0.2 },
       ];
       for (const dp of drips) {
@@ -175,9 +214,9 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
         const y0 = (lowest[dp.x] ?? yb) + 1, X = cx + dp.x;
         for (let k = 0; k < len; k++) {
           const last = k === len - 1;
-          if (k === 0 && len > 1) { f.px(X, y0, C[2]); f.px(X + 1, y0, C[1]); }      // 뿌리는 굵게
-          else if (last) { f.px(X, y0 + k, C[3]); f.px(X + 1, y0 + k, C[1]); f.px(X, y0 + k + 1, C[1]); } // 맺힌 방울
-          else f.px(X, y0 + k, C[2]);                                                // 가는 줄기
+          if (k === 0 && len > 1) { f.px(X, y0, C[2]); f.px(X + 1, y0, C[1]); }
+          else if (last) { f.px(X, y0 + k, C[3]); f.px(X + 1, y0 + k, C[1]); f.px(X, y0 + k + 1, C[1]); }
+          else f.px(X, y0 + k, C[2]);
         }
       }
       break;
@@ -454,7 +493,8 @@ export function drawBurger(f, layers, cx, yb, w, time = 0, drops = null) {
   let y = yb;
   layers.forEach((L, i) => {
     const off = drops ? drops(i, L) : 0;
-    const h = drawLayer(f, L, cx, Math.round(y + off), w, time);
+    const Ld = L.k === 'cheddar' && i > 0 && !L.under ? { ...L, under: topProfile(layers[i - 1], w) } : L;
+    const h = drawLayer(f, Ld, cx, Math.round(y + off), w, time);
     y -= h;
   });
   return yb - y;

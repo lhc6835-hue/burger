@@ -1,7 +1,7 @@
 import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pickStep, shade, TAU, frameToCanvas } from './engine.js';
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
-import { drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
-import { motionOf, layerPose, kickAt, drawPosed, drawPieces, bottlePath, totalTime } from './motion.js';
+import { topProfile, drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
+import { motionOf, layerPose, kickAt, drawPosed, drawPieces, bottlePath, totalTime, cheeseBend, cheeseMelt } from './motion.js';
 import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, PATTY_MAX, DONE_CUT, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, descOf, hintOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
 import { unlock as audioUnlock, sizzle, fireLevel, sfx, setEnabled, setMusic } from './audio.js';
@@ -610,7 +610,7 @@ function drawBoard(time) {
       const w = 6 + 16 * pose.fall, a = 0.32 * pose.fall;
       for (let x = -w; x <= w; x++) f.blend(BC + x, Math.round(yb) - 1, 0x000000, a * (1 - Math.abs(x) / (w + 1)));
     }
-    const Ld = M.melt ? { ...L, melt: pose.landed ? clamp(pose.s / M.melt) : 0 } : L;
+    const Ld = M.melt ? { ...L, melt: cheeseMelt(M, pose), bend: cheeseBend(pose), under: i > 0 ? topProfile(items[i - 1].L, 44) : null } : L;
     if (pose.settled && (pose.reveal == null || pose.reveal >= 1)) drawLayer(f, Ld, BC, Math.round(yb), 44, time);
     else drawPosed(f, (sf, ax, ay) => drawLayer(sf, Ld, ax, ay, 44, time), BC, yb, pose, pose.reveal ?? 1);
     if (M.drizzle) drawSauceBottle(f, L, M, pose, yb - h, now);
@@ -1372,7 +1372,7 @@ function drawTitle(dt) {
     if (M.pieces) drawPieces(f, (sf, ax, ay) => drawLayer(sf, L, ax, ay, 46, titleT), TW / 2, yb, L, M, tt);
     else {
       const pose = layerPose(M, tt);
-      const Ld = M.melt ? { ...L, melt: pose.landed ? clamp(pose.s / M.melt) : 0 } : L;
+      const Ld = M.melt ? { ...L, melt: cheeseMelt(M, pose), bend: cheeseBend(pose), under: i > 0 ? topProfile(TITLE_STACK[i - 1], 46) : null } : L;
       if (pose.settled) drawLayer(f, Ld, TW / 2, Math.round(yb), 46, titleT);
       else drawPosed(f, (sf, ax, ay) => drawLayer(sf, Ld, ax, ay, 46, titleT), TW / 2, yb, pose);
     }

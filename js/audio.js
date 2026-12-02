@@ -115,7 +115,7 @@ export const sfx = {
       case 'bits': play(pick('chop1', 'chop2', 'chop3'), { vol: 0.5, rate: 1.15 * jitter(0.05) * up }); break;
       case 'juice': play(pick('chop1', 'chop2'), { vol: 0.5, rate: 1.05 * up }); play('pop', { vol: 0.25, rate: 0.5 }); break;
       case 'leaf': play('pop', { vol: 0.22, rate: 0.6 * jitter(0.08) }); break;
-      case 'cheese': play(pick('chop2', 'chop3'), { vol: 0.3, rate: 1.3 * up }); break;
+      case 'cheese': play(pick('chop1', 'chop2', 'chop3'), { vol: 0.6, rate: 1.0 * jitter(0.05) * up }); play('splt1', { vol: 0.22, rate: 1.35 }); break; // 툭 + 착 붙는 소리
       case 'egg': play('flip', { vol: 0.45, rate: 0.62 * jitter(0.04) }); break;
       case 'sparkle': play('unlock', { vol: 0.35, rate: 1.2 }); break;
       case 'drops': play(pick('splt1', 'splt2'), { vol: 0.55, rate: jitter(0.06) }); break;
