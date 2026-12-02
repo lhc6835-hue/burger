@@ -53,10 +53,19 @@ const OUT = hex('#1a0f0a'); // 공통 외곽선
 export function crumbRamp(t) {
   return rampAt([P.crumbRaw, P.crumbToast, P.crumbGold, P.crumbBurnt], [0.05, 0.3, 0.58, 0.92], t);
 }
+// 탄 다음 단계: 불붙음(검붉게) → 숯(새까맣게) → 재(회색)
+const CHAR = H(['#040303', '#0b0908', '#151110', '#211b18', '#2f2722']);
+const FIRE_BLK = H(['#0c0604', '#1d0d07', '#2e170c', '#452414', '#5e331c']);
+const ASH = H(['#4a4542', '#6a6461', '#8c8682', '#aea8a3', '#cfcac5']);
 export function pattyRamp(k, v) {
-  if (k === 'chicken') return rampAt([P.chickRaw, P.chickCook, P.chickWell, P.chickBurnt], [0.08, 0.45, 0.7, 0.95], v);
-  return rampAt([P.beefRaw, P.beefRare, P.beefMed, P.beefWell, P.beefBurnt], [0.05, 0.24, 0.46, 0.7, 0.95], v);
+  if (k === 'chicken') return rampAt([P.chickRaw, P.chickCook, P.chickWell, P.chickBurnt, FIRE_BLK, CHAR, ASH], [0.08, 0.45, 0.7, 0.95, 1.15, 1.45, 1.9], v);
+  return rampAt([P.beefRaw, P.beefRare, P.beefMed, P.beefWell, P.beefBurnt, FIRE_BLK, CHAR, ASH], [0.05, 0.24, 0.46, 0.7, 0.95, 1.15, 1.45, 1.9], v);
 }
+// 숯 단계의 균열이 얼마나 빛나는지 (0..1)
+export const emberGlow = (v) => clamp((v - 1.2) / 0.15) * (1 - clamp((v - 1.62) / 0.2));
+// 재 단계에서 얼마나 쪼그라드는지 (0..1)
+export const ashShrink = (v) => clamp((v - 1.65) / 0.35);
+const CRACK = H(['#7a1a06', '#c8400e', '#ff7a24', '#ffc14a']);
 const crustOf = (k) => P[k === 'sesame' ? 'crust' : k] || P.crust;
 
 // ── 공통: 옆면 슬랩 ──
@@ -372,10 +381,19 @@ function drawPattySide(f, L, cx, yb, w, s, time) {
       return undefined;
     },
   });
-  if (v > 0.82) {
+  if (v > 0.82 && v < 1.2) {
     // 탄 패티: 잔불 반짝임
     const k = 0.5 + 0.5 * Math.sin(time * 5 + s);
     f.light(cx - 3, top + 2, hex('#ff6a1c'), 0.15 * k * (time > 0 ? 1 : 0));
+  }
+  const g = emberGlow(v);
+  if (g > 0) {
+    // 숯: 옆면의 주황 균열
+    for (let x = Math.round(cx - ww / 2) + 2; x < cx + ww / 2 - 2; x++) {
+      if (hash2(x, 3, s + 11) > 0.16) continue;
+      const y = top + 1 + Math.floor(hash2(x, 4, s) * (h - 2));
+      f.px(x, y, pickStep(CRACK, g * 3)); f.light(x, y, 0xff6a1c, 0.3 * g);
+    }
   }
 }
 
@@ -406,9 +424,11 @@ export function drawBurger(f, layers, cx, yb, w, time = 0, drops = null) {
 
 // ── 그릴 위 (비스듬히 내려다본 모습) ──
 // 패티: 위를 보는 면(b) 색, 옆 두께, 그릴 자국
-export function drawPattyTop(f, it, cx, cy, sq = 1, flipPhase = -1) {
-  const rx = 15, ry = 7 * sq;
-  const thick = Math.max(1, Math.round(3 * Math.max(0.35, sq)));
+export function drawPattyTop(f, it, cx, cy, sq = 1, flipPhase = -1, time = 0) {
+  const worst = Math.max(it.a, it.b);
+  const shrink = ashShrink(worst);
+  const rx = 15 * (1 - 0.22 * shrink), ry = 7 * sq * (1 - 0.2 * shrink);
+  const thick = Math.max(1, Math.round(3 * Math.max(0.35, sq) * (1 - 0.5 * shrink)));
   let upSide = it.b, downSide = it.a;
   if (flipPhase >= 0.5) { upSide = it.a; downSide = it.b; }
   const rUp = pattyRamp(it.k, upSide), rSide = pattyRamp(it.k, (it.a + it.b) / 2), rDown = pattyRamp(it.k, downSide);
@@ -438,7 +458,19 @@ export function drawPattyTop(f, it, cx, cy, sq = 1, flipPhase = -1) {
     }
     if (it.k === 'wagyu' && hash2(x >> 1, y, s + 4) < 0.16) c = mix(c, upSide < 0.2 ? 0xf6d8dc : 0xf2d39a, 0.6);
     if (it.k === 'beef' && upSide < 0.2 && hash2(x, y, s + 4) < 0.07) c = 0xf4c9cf;
-    if (upSide > 0.85 && hash2(x, y, s + 7) < 0.06) c = 0x050404;
+    if (upSide > 0.85 && upSide < 1.6 && hash2(x, y, s + 7) < 0.06) c = 0x050404;
+    // 숯: 깜빡이는 주황 균열
+    const g = emberGlow(upSide);
+    if (g > 0 && (hash2(x >> 1, y, s + 11) < 0.13 || hash2(x, y >> 1, s + 12) < 0.05)) {
+      const pulse = 0.55 + 0.45 * Math.sin(time * 4 + hash2(x, y, s) * 6);
+      c = pickStep(CRACK, g * pulse * 3.4);
+      f.light(x, y, 0xff6a1c, 0.35 * g * pulse);
+    }
+    // 재: 바스러진 가장자리와 얼룩
+    if (upSide > 1.65) {
+      if (r > 0.8 && hash2(x, y, s + 13) < 0.45 * ashShrink(upSide) + 0.15) return null;
+      if (hash2(x, y, s + 14) < 0.12) c = pickStep(ASH, 4);
+    }
     return c;
   });
   // 윗면 테두리 반사광 (좌상단)

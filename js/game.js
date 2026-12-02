@@ -2,9 +2,9 @@ import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pick
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
 import { drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
 import { motionOf, layerPose, kickAt, drawPosed, drawPieces, bottlePath, totalTime } from './motion.js';
-import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, descOf, hintOf } from './data.js';
+import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, PATTY_MAX, DONE_CUT, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, descOf, hintOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
-import { unlock as audioUnlock, sizzle, sfx, setEnabled, setMusic } from './audio.js';
+import { unlock as audioUnlock, sizzle, fireLevel, sfx, setEnabled, setMusic } from './audio.js';
 import { installUiArt, icon, setFavicon } from './ui-art.js';
 
 installUiArt();
@@ -172,8 +172,59 @@ function every(key, rate, dt, fn) {
   spawnAcc.set(key, a);
 }
 
+// 탄 다음 단계: 불길의 세기 (불붙음에서 최대, 숯에서 잦아들고, 재가 되면 꺼짐)
+const flameI = (v) => clamp((v - 1.05) / 0.08) * (1 - 0.75 * clamp((v - 1.3) / 0.15)) * (1 - clamp((v - 1.5) / 0.15));
+// 단계가 바뀌는 순간의 연출
+function pattyStages(it, p) {
+  const v = Math.max(it.a, it.b);
+  if (v >= DONE_CUT[4] && !it.lit) { it.lit = true; fireBurst(p.x, p.y); sfx.ignite(); egg('fine'); }
+  if (v >= DONE_CUT[5] && !it.charred) {
+    it.charred = true;
+    for (let k = 0; k < 10; k++) gParts.spawn({ kind: K.SMOKE, x: p.x + rng.range(-12, 12), y: p.y - 3, vx: rng.range(-8, 8), vy: rng.range(-35, -18), size: rng.range(3, 5), life: rng.range(1.6, 2.6), dark: 1, alpha: 0.45 });
+  }
+  if (v >= DONE_CUT[6] && !it.ashed) {
+    it.ashed = true;
+    sfx.land('leaf');
+    for (let k = 0; k < 22; k++) gParts.spawn({ kind: K.CRUMB, x: p.x + rng.range(-14, 14), y: p.y + rng.range(-4, 3), vx: rng.range(-30, 30), vy: rng.range(-50, -15), g: -12, drag: 1.5, life: rng.range(1.2, 2.2), color: rng.pick([0x8c8682, 0xaea8a3, 0x6a6461, 0xcfcac5]) });
+  }
+}
+// 단계별로 계속 나오는 효과
+function stageFx(it, p, dt, v) {
+  const I = flameI(v);
+  if (I > 0.05) {
+    every(`fe${it.id}`, 16 * I, dt, () => gParts.spawn({ kind: K.EMBER, x: p.x + rng.range(-13, 13), y: p.y - rng.range(2, 10), vx: rng.range(-12, 12), vy: rng.range(-70, -30), life: rng.range(0.6, 1.4) }));
+    every(`fs${it.id}`, 7 * I, dt, () => gParts.spawn({ kind: K.SMOKE, x: p.x + rng.range(-10, 10), y: p.y - 12, vx: rng.range(-6, 6), vy: rng.range(-34, -20), drag: 0.3, size: rng.range(3, 5), life: rng.range(1.8, 2.8), dark: 1, alpha: 0.42 }));
+  }
+  if (v >= DONE_CUT[5] && v < DONE_CUT[6]) {
+    every(`cs${it.id}`, 2.5, dt, () => gParts.spawn({ kind: K.SMOKE, x: p.x + rng.range(-10, 10), y: p.y - 2, vx: rng.range(-4, 4), vy: rng.range(-22, -12), size: rng.range(2, 3.5), life: rng.range(1.6, 2.4), dark: 0.7, alpha: 0.3 }));
+    every(`ce${it.id}`, 1.5, dt, () => gParts.spawn({ kind: K.EMBER, x: p.x + rng.range(-12, 12), y: p.y + rng.range(-3, 3), vx: rng.range(-6, 6), vy: rng.range(-30, -12), life: rng.range(0.5, 1) }));
+  }
+  if (v >= DONE_CUT[6]) {
+    every(`ash${it.id}`, 2, dt, () => gParts.spawn({ kind: K.CRUMB, x: p.x + rng.range(-12, 12), y: p.y - rng.range(0, 3), vx: rng.range(-10, 10), vy: rng.range(-25, -10), g: -8, drag: 1.2, life: rng.range(1.2, 2), color: rng.pick([0x8c8682, 0xaea8a3, 0xcfcac5]) }));
+  }
+}
+// 패티 위 불길 (픽셀로 그린 불꽃 혀)
+const FLAME = H(['#fff6c8', '#ffd04a', '#ff8a24', '#e0400e', '#8a1a06']);
+function drawFlames(f, cx, cy, I, time, seed) {
+  if (I <= 0.02) return;
+  for (let x = -15; x <= 15; x++) {
+    const prof = 1 - (x / 16) ** 2;
+    const n = vnoise(x * 0.35 + seed, time * 7) * 0.7 + vnoise(x * 0.9 + seed * 2, time * 11) * 0.3;
+    const hgt = I * prof * (6 + 13 * n);
+    for (let y = 0; y < hgt; y++) {
+      const u = y / hgt;
+      const sway = Math.round(Math.sin(time * 9 + y * 0.45 + x * 0.7) * u * 1.6);
+      const c = FLAME[Math.min(4, Math.floor(u * 4.6))];
+      const X = cx + x + sway, Y = cy - 1 - y;
+      f.dot(X, Y, c, u > 0.75 ? (1 - u) * 4 : 1);
+      if ((x + y) % 2 === 0) f.light(X, Y, c, 0.1 * (1 - u));
+    }
+  }
+  f.glow(cx, cy - 8, 34, 0xff7a24, 0.45 * I);
+}
+
 function updateGrill(dt, time) {
-  let heatSum = 0;
+  let heatSum = 0, fireSum = 0;
   const hm = heatMult();
   for (let i = 0; i < S.slots; i++) {
     const it = grill[i];
@@ -195,25 +246,30 @@ function updateGrill(dt, time) {
       continue;
     }
     const isP = it.kind === 'patty';
-    if (isP) it.a = Math.min(1.4, it.a + 0.062 * hm * dt);
-    if (isP && it.a >= 1.38 && !it.fine) { it.fine = true; fireBurst(p.x, p.y); egg('fine'); }
-    else it.t = Math.min(1.4, it.t + 0.07 * hm * dt);
+    if (isP) {
+      it.a = Math.min(PATTY_MAX, it.a + 0.062 * hm * dt);
+      // 불이 붙으면 윗면으로 번진다
+      if (it.a > DONE_CUT[4]) it.b = Math.min(PATTY_MAX, it.b + 0.062 * hm * dt * 0.85);
+      pattyStages(it, p);
+    } else it.t = Math.min(1.4, it.t + 0.07 * hm * dt);
     const cook = isP ? it.a : it.t;
-    heatSum += isP ? 1 : 0.5;
-    // 기름 튐
-    every(`sp${it.id}`, (isP ? 7 : 1.5) * hm * clamp(0.4 + cook), dt, () => {
+    heatSum += isP ? (cook < DONE_CUT[4] ? 1 : 0.4) : 0.5;
+    if (isP && cook >= DONE_CUT[4]) { fireSum += flameI(cook); stageFx(it, p, dt, cook); }
+    // 기름 튐 (탄 다음부터는 기름이 다 빠져서 없음)
+    if (cook < DONE_CUT[4]) every(`sp${it.id}`, (isP ? 7 : 1.5) * hm * clamp(0.4 + cook), dt, () => {
       const g = rng.range(Math.PI * 0.9, Math.PI * 2.1);
       gParts.spawn({ kind: K.SPARK, x: p.x + Math.cos(g) * rng.range(8, 15), y: p.y + Math.sin(g) * 6, vx: Math.cos(g) * rng.range(15, 50), vy: rng.range(-120, -45), g: 520, life: rng.range(0.3, 0.6), color: 0xfff1b8, color2: 0xff9a3a, floor: p.y + 9, tail: 0.025 });
     });
     // 김
     if (cook < 0.5) every(`st${it.id}`, 2.8, dt, () => gParts.spawn({ kind: K.VAPOUR, x: p.x + rng.range(-12, 12), y: p.y - 1, vx: rng.range(-4, 4), vy: rng.range(-32, -18), drag: 0.6, size: rng.range(2, 3.6), life: rng.range(0.9, 1.5), alpha: 0.26 }));
     // 연기
-    if (cook > 0.52) every(`sm${it.id}`, (cook - 0.45) * 9, dt, () => gParts.spawn({ kind: K.SMOKE, x: p.x + rng.range(-11, 11), y: p.y - 2, vx: rng.range(-5, 5), vy: rng.range(-26, -14), drag: 0.4, size: rng.range(2.4, 4.2), life: rng.range(1.6, 2.6), dark: clamp((cook - 0.68) * 2.6), alpha: 0.3 + clamp(cook - 0.6) * 0.4 }));
+    if (cook > 0.52 && cook < DONE_CUT[4]) every(`sm${it.id}`, (cook - 0.45) * 9, dt, () => gParts.spawn({ kind: K.SMOKE, x: p.x + rng.range(-11, 11), y: p.y - 2, vx: rng.range(-5, 5), vy: rng.range(-26, -14), drag: 0.4, size: rng.range(2.4, 4.2), life: rng.range(1.6, 2.6), dark: clamp((cook - 0.68) * 2.6), alpha: 0.3 + clamp(cook - 0.6) * 0.4 }));
     // 불씨
-    if (cook > 0.86) every(`em${it.id}`, 3, dt, () => gParts.spawn({ kind: K.EMBER, x: p.x + rng.range(-12, 12), y: p.y + rng.range(-3, 4), vx: rng.range(-8, 8), vy: rng.range(-40, -20), life: rng.range(0.6, 1.2) }));
+    if (cook > 0.86 && cook < DONE_CUT[4]) every(`em${it.id}`, 3, dt, () => gParts.spawn({ kind: K.EMBER, x: p.x + rng.range(-12, 12), y: p.y + rng.range(-3, 4), vx: rng.range(-8, 8), vy: rng.range(-40, -20), life: rng.range(0.6, 1.2) }));
   }
   gParts.update(dt); gLights.update(dt);
   sizzle(heatSum * hm, dt);
+  fireLevel(fireSum);
 }
 
 function drawGrill(time) {
@@ -240,10 +296,14 @@ function drawGrill(time) {
         const ph = it.flipT / 0.42;
         const lift = Math.sin(ph * Math.PI) * 18;
         const sq = Math.abs(Math.cos(ph * Math.PI));
-        drawPattyTop(f, it, p.x, p.y - lift, Math.max(0.12, sq), ph);
-      } else drawPattyTop(f, it, p.x, p.y, 1);
+        drawPattyTop(f, it, p.x, p.y - lift, Math.max(0.12, sq), ph, time);
+        drawFlames(f, p.x, p.y - lift, flameI(Math.max(it.a, it.b)) * sq, time, it.seed % 50);
+      } else {
+        drawPattyTop(f, it, p.x, p.y, 1, -1, time);
+        drawFlames(f, p.x, p.y, flameI(Math.max(it.a, it.b)), time, it.seed % 50);
+      }
     } else drawBunTop(f, it, p.x, p.y);
-    if (cook > 0.86) f.glow(p.x, p.y, 18, hex('#ff3a10'), 0.12 + 0.08 * Math.sin(time * 9 + it.id));
+    if (cook > 0.86 && cook < 1.65) f.glow(p.x, p.y, 18, hex('#ff3a10'), 0.12 + 0.08 * Math.sin(time * 9 + it.id));
   }
   gParts.draw(f);
   gLights.draw(f);
@@ -290,8 +350,8 @@ function refreshSlotUi() {
       const v = (it.a + it.b) / 2;
       if (S.thermo) {
         lbl.textContent = `${pattyShort(it.k)} · ${doneLabel(doneCat(v))} ${Math.round(v * 100)}`;
-        el.querySelector('[data-m]').style.left = `${clamp(v) * 100}%`;
-        el.querySelector('[data-u]').style.left = `${clamp(it.a) * 100}%`;
+        el.querySelector('[data-m]').style.left = `${clamp(v / PATTY_MAX) * 100}%`;
+        el.querySelector('[data-u]').style.left = `${clamp(it.a / PATTY_MAX) * 100}%`;
       } else lbl.textContent = pattyShort(it.k);
     } else {
       if (S.thermo) {
@@ -553,7 +613,7 @@ function drawBoard(time) {
     if (M.drizzle) drawSauceBottle(f, L, M, pose, yb - h, now);
     // 뜨거운 패티에서 김
     const age = now - L.at;
-    if (kind === 'patty' && (L.a + L.b) / 2 > 0.15 && age < 8 && age > 0.4 && rng.chance(0.05)) {
+    if (kind === 'patty' && (L.a + L.b) / 2 > 0.15 && (L.a + L.b) / 2 < 1.05 && age < 8 && age > 0.4 && rng.chance(0.05)) {
       bParts.spawn({ kind: K.VAPOUR, x: BC + rng.range(-18, 18), y: yb - h, vy: rng.range(-22, -12), size: rng.range(2, 3), life: 1.1, alpha: 0.2 * (1 - age / 8) });
     }
   });
@@ -1369,7 +1429,6 @@ function fireBurst(x, y) {
   for (let i = 0; i < 18; i++) gParts.spawn({ kind: K.SMOKE, x: x + rng.range(-12, 12), y: y - 4, vx: rng.range(-10, 10), vy: rng.range(-45, -20), size: rng.range(3, 6), life: rng.range(2, 3.2), dark: 1, alpha: 0.5, delay: rng.range(0, 0.4) });
   gLights.add(x, y - 10, 70, hex('#ff6a1c'), 1.4, 1.2, 0.8);
   shake($('.grill-stage'));
-  sfx.flip();
 }
 // 버거 비 (코나미 커맨드)
 function burgerRain() {

@@ -57,13 +57,16 @@ export const UPGRADES = {
 
 // ── 굽기 단계 ──
 export const DONE = ['생', '레어', '미디엄', '웰던', '탄'];
-export const DONE_CUT = [0.12, 0.35, 0.58, 0.82];
-export const DONE_VAL = [0.04, 0.24, 0.465, 0.7, 0.95];
+// 탄 다음에도 계속 익는다: 불붙음(1.05~) → 숯(1.35~) → 재(1.65~2.0)
+export const DONE_X = ['불붙음', '숯', '재'];
+export const DONE_CUT = [0.12, 0.35, 0.58, 0.82, 1.05, 1.35, 1.65];
+export const DONE_VAL = [0.04, 0.24, 0.465, 0.7, 0.95, 1.2, 1.5, 1.85];
+export const PATTY_MAX = 2;
 export const TOAST = ['생빵', '토스트', '황금빛', '탄빵'];
 export const TOAST_CUT = [0.15, 0.45, 0.72];
 export const TOAST_VAL = [0.05, 0.3, 0.58, 0.9];
 export const TOAST_MULT = [0.85, 1, 1.25, 0.6];
-export const doneCat = (v) => { let i = 0; while (i < 4 && v >= DONE_CUT[i]) i++; return i; };
+export const doneCat = (v) => { let i = 0; while (i < DONE_CUT.length && v >= DONE_CUT[i]) i++; return i; };
 export const toastCat = (t) => { let i = 0; while (i < 3 && t >= TOAST_CUT[i]) i++; return i; };
 
 // ── 토핑 조합 (가장 귀한 토핑 두 가지가 버거의 이름을 정한다) ──
@@ -123,7 +126,7 @@ const DONE_D = [
 ];
 
 // ── 레시피 DSL ──  예) 'beef:m*3 cheddar ketchup'
-const DCODE = { r0: 0, r: 1, m: 2, w: 3, b: 4 };
+const DCODE = { r0: 0, r: 1, m: 2, w: 3, b: 4, f: 5, c: 6, a: 7 };
 const TCODE = { raw: 0, toast: 1, gold: 2, burnt: 3 };
 export function recipe(str, bun = 'sesame', toast = 'toast') {
   const t = TOAST_VAL[TCODE[toast]];
@@ -235,6 +238,10 @@ const SPECIALS = [
     d: '빛나는 빵이 왕관처럼 얹혀 있다.',
     cond: (b) => b.buns(2) && b.all(2) && b.n >= 2,
     rec: () => recipe('beef:m*2 cheddar', 'sesame', 'gold') },
+  { key: 'fullspectrum', g: 3, name: '풀 스펙트럼', hint: '생부터 재까지, 여덟 가지 굽기의 패티를 한 버거에.',
+    d: '고기가 겪을 수 있는 모든 운명이 한 버거에.',
+    cond: (b) => b.cats.size === 8,
+    rec: () => recipe('beef:r0 beef:r beef:m beef:w beef:b beef:f beef:c beef:a') },
   { key: 'gradient', g: 3, name: '그라데이션', hint: '생부터 탄 것까지, 다섯 가지 굽기의 패티를 한 버거에.',
     d: '한 버거 안에 고기의 일생이 담겼다.',
     cond: (b) => b.cats.size === 5,
@@ -272,6 +279,10 @@ const SPECIALS = [
     cond: (b) => b.n === 0 && b.has('truffle', 'lettuce', 'tomato'),
     rec: () => recipe('lettuce tomato truffle') },
   // 희귀
+  { key: 'ashes', g: 2, name: '잿더미 버거', hint: '패티가 전부 재가 될 때까지 기다리기.',
+    d: '흙에서 와서 흙으로.',
+    cond: (b) => b.all(7),
+    rec: () => recipe('beef:a') },
   { key: 'charpillar', g: 2, name: '숯 기둥', hint: '새카맣게 탄 패티 네 장 이상.',
     d: '바비큐 그릴 밑에서 발굴되었다.',
     cond: (b) => b.n >= 4 && b.all(4),
@@ -337,6 +348,14 @@ const SPECIALS = [
     cond: (b) => b.bun === 'brioche' && b.buns(2) && b.n >= 1 && b.has('egg', 'mayo'),
     rec: () => recipe('chicken:w egg mayo', 'brioche', 'gold') },
   // 고급
+  { key: 'briquette', g: 1, name: '연탄 버거', hint: '패티가 전부 숯이 될 때까지.',
+    d: '고기였던 것. 지금은 훌륭한 연료.',
+    cond: (b) => b.n >= 1 && b.pats.every((p) => p.cat >= 6),
+    rec: () => recipe('beef:c') },
+  { key: 'flambe', g: 1, name: '불쇼 버거', hint: '불이 붙은 패티를 하나라도 넣기.',
+    d: '셰프가 일부러 그런 척하고 있다.',
+    cond: (b) => b.pats.some((p) => p.cat >= 5),
+    rec: () => recipe('beef:f') },
   { key: 'breakfast', g: 1, name: '아침식사 버거', hint: '계란, 베이컨, 체다치즈.',
     d: '눈 뜨자마자 먹고 싶은 맛.',
     cond: (b) => b.n >= 1 && b.has('egg', 'bacon', 'cheddar'),
@@ -503,7 +522,7 @@ export function classify(stack) {
   let pat = 'beef', pc = -1;
   for (const k of ['beef', 'chicken', 'wagyu']) if (b.c(k) >= pc && b.c(k) > 0) { pat = k; pc = b.c(k); }
   const avg = b.pats.reduce((s, p) => s + p.v, 0) / b.n;
-  const di = doneCat(avg);
+  const di = Math.min(4, doneCat(avg)); // 도감의 일반 버거는 '탄'까지 (그 너머는 특수 버거)
   const ci = Math.min(2, b.n - 1);
   return { entry: BY_ID[`B.${combo}.${b.bun}.${pat}.${ci}.${di}`] || null, b };
 }
@@ -544,7 +563,7 @@ export const ingDesc = (k) => (en() ? EN.ING_EN[k][1] : INGS[k].desc);
 export const gradeName = (g) => (en() ? EN.GRADE_EN[g] : GRADES[g].name);
 export const upName = (k) => (en() ? EN.UP_EN[k][0] : UPGRADES[k].name);
 export const upDesc = (k) => (en() ? EN.UP_EN[k][1] : UPGRADES[k].desc);
-export const doneLabel = (i) => (en() ? EN.DONE_EN[i] : DONE[i]);
+export const doneLabel = (i) => (en() ? EN.DONE_EN.concat(EN.DONE_EN_X)[i] : DONE.concat(DONE_X)[i]);
 export const toastLabel = (i) => (en() ? EN.TOAST_EN[i] : TOAST[i]);
 export const pattyShort = (k) => (en() ? EN.PATTY_EN[k] : INGS[k].name.replace(' 패티', ''));
 const comboEn = (key) => EN.COMBO_EN[key];

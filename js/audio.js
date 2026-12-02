@@ -1,8 +1,8 @@
 // 효과음과 배경음악: 외부 CC0 녹음 파일을 재생한다 (출처는 CREDITS.md).
-const SFX = ['squirt1', 'squirt2', 'squirt3', 'splt1', 'splt2', 'pop', 'flip', 'coin1', 'coin2', 'unlock', 'book', 'locked', 'trash', 'stove', 'sizzle_loop', 'sizzle_hit',
+const SFX = ['fire_loop', 'squirt1', 'squirt2', 'squirt3', 'splt1', 'splt2', 'pop', 'flip', 'coin1', 'coin2', 'unlock', 'book', 'locked', 'trash', 'stove', 'sizzle_loop', 'sizzle_hit',
   'chop1', 'chop2', 'chop3', 'plate1', 'plate2', 'jingle0', 'jingle1', 'jingle2', 'jingle3', 'jingle4', 'jingle5'];
 
-let ctx = null, master = null, loopGain = null, loopSrc = null;
+let ctx = null, master = null, loopGain = null, loopSrc = null, fireGain = null, fireSrc = null;
 let sfxOn = true, musicOn = true;
 const buf = {};
 let bgm = null;
@@ -25,10 +25,14 @@ function init() {
   loopGain = ctx.createGain();
   loopGain.gain.value = 0;
   loopGain.connect(master);
+  fireGain = ctx.createGain();
+  fireGain.gain.value = 0;
+  fireGain.connect(master);
   for (const n of SFX) {
     fetch(`audio/${n}.mp3`).then((r) => r.arrayBuffer()).then(decode).then((b) => {
       buf[n] = b;
       if (n === 'sizzle_loop') startLoop();
+      if (n === 'fire_loop') { fireSrc = ctx.createBufferSource(); fireSrc.buffer = b; fireSrc.loop = true; fireSrc.connect(fireGain); fireSrc.start(); }
     }).catch(() => {});
   }
   return true;
@@ -89,7 +93,15 @@ export function sizzle(heat) {
   loopGain.gain.setTargetAtTime(sfxOn ? Math.min(0.55, heat * 0.16) : 0, ctx.currentTime, 0.2);
 }
 
+// 불이 붙은 패티가 있을 때 장작 타는 소리
+export function fireLevel(level) {
+  if (!ctx || !fireGain) return;
+  fireGain.gain.setTargetAtTime(sfxOn ? Math.min(0.7, level * 0.45) : 0, ctx.currentTime, 0.25);
+}
+
 export const sfx = {
+  // 패티에 불이 붙는 순간: 가스 점화 + 화륵
+  ignite() { play('stove', { vol: 1, rate: 0.8 }); play('sizzle_hit', { vol: 0.8, rate: 0.6 }); play('flip', { vol: 0.4, rate: 0.5, delay: 0.05 }); },
   tap() { play('pop', { vol: 0.5, rate: jitter() }); },
   place() { play('sizzle_hit', { vol: 0.9, rate: jitter(0.04) }); },
   flip() { play('flip', { vol: 0.6, rate: jitter() }); play('sizzle_hit', { vol: 0.7, delay: 0.3, rate: jitter(0.05) }); },

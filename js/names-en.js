@@ -40,6 +40,7 @@ export const UP_EN = {
 };
 
 export const DONE_EN = ['Raw', 'Rare', 'Medium', 'Well-done', 'Burnt'];
+export const DONE_EN_X = ['Flaming', 'Charcoal', 'Ash'];
 export const TOAST_EN = ['Untoasted', 'Toasted', 'Golden', 'Burnt'];
 export const PATTY_EN = { beef: 'Beef', chicken: 'Chicken', wagyu: 'Wagyu' };
 export const BUN_EN = { sesame: 'Sesame Bun', brioche: 'Brioche Bun', squid: 'Squid Ink Bun', pretzel: 'Pretzel Bun' };
@@ -251,6 +252,10 @@ export const SPECIAL_EN = {
   babel: ['Tower of Babel', 'Tried to reach the sky. Dislocated a jaw instead.', 'Six or more cooked patties.'],
   giga: ['Giga Tower', 'The plate is visibly struggling.', 'A stack of 26 layers or more.'],
   crowngold: ['Golden Crown', 'Shining buns sitting on top like a crown.', 'Golden buns and two or more medium patties.'],
+  fullspectrum: ['Full Spectrum', 'Every fate a patty could ever meet, in one bun.', 'Eight patties: raw, rare, medium, well-done, burnt, flaming, charcoal and ash.'],
+  ashes: ['Ashes to Ashes', 'Dust to dust. Bun to bun.', 'Wait until every patty turns to ash.'],
+  briquette: ['Charcoal Briquette', 'Formerly beef. Now an excellent fuel source.', 'Every patty burnt all the way to charcoal.'],
+  flambe: ['Flambé!', 'The chef is pretending this was on purpose.', 'At least one patty that caught fire.'],
   gradient: ['Gradient', 'The entire life of a patty, in one burger.', 'Five patties: raw, rare, medium, well-done and burnt.'],
   forest: ['Forest Spirit', 'Smells like a damp, magical forest.', 'Three or more mushrooms and a truffle.'],
   hellfire: ['Hellfire', 'The eater may end up like the patty.', 'Three or more jalapeños, two or more sriracha, all patties burnt.'],
