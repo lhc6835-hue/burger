@@ -263,3 +263,63 @@ select option { background: #2a1a10; color: var(--text); }
   .detail-art { min-height: 0; }
 }
 .sq.lang { font: 11px/1 var(--head); color: var(--text); }
+
+/* ── 타이틀 ── */
+.title-screen { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: #160c06; cursor: pointer; transition: opacity 0.35s steps(4); }
+.title-screen.out { opacity: 0; pointer-events: none; }
+.title-card { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+#titleCanvas { width: min(384px, 80vw); height: auto; }
+.title-logo { font-size: clamp(33px, 7vw, 55px); line-height: 1.1; color: var(--gold); text-shadow: 4px 4px 0 var(--ink), -2px -2px 0 #8a4f03; transform: scale(0); }
+.title-logo.show { animation: logoPop 0.5s steps(6) forwards; }
+@keyframes logoPop { 0% { transform: scale(0); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.title-sub { margin: 0; color: var(--muted); font: 14px var(--body); opacity: 0; transition: opacity 0.4s steps(4) 0.35s; }
+.title-sub.show { opacity: 1; }
+.title-start { min-width: 240px; opacity: 0; transition: opacity 0.4s steps(4) 0.6s; animation: startPulse 1.2s steps(2) infinite; }
+.title-start.show { opacity: 1; }
+@keyframes startPulse { 50% { filter: brightness(1.2); } }
+
+/* ── 첫 버거 안내 ── */
+.coach { position: fixed; z-index: 70; max-width: min(300px, calc(100vw - 24px)); padding: 2px 8px 4px; color: #2a1406; font: 14px/1.45 var(--body); pointer-events: none; filter: drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.5)); }
+.coach b { color: #b8400a; font-weight: normal; }
+.coach.urgent { animation: coachShake 0.3s steps(3) infinite; }
+@keyframes coachShake { 33% { transform: translateX(-2px); } 66% { transform: translateX(2px); } }
+.coach-bar { height: 14px; margin-top: 4px; position: relative; }
+.coach-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: repeating-linear-gradient(90deg, #e88d10 0 6px, #ffc23a 6px 9px); }
+.coach-arrow { position: fixed; z-index: 70; pointer-events: none; transform: translate(-50%, 0) rotate(180deg); animation: arrowBob 0.6s steps(3) infinite alternate; }
+.coach-arrow.up { transform: translate(-50%, 0); }
+@keyframes arrowBob { to { margin-top: 6px; } }
+.tut-target { position: relative; z-index: 5; animation: tutGlow 0.8s steps(2) infinite; }
+@keyframes tutGlow { 0%, 100% { box-shadow: 0 0 0 3px var(--gold), 0 0 0 6px var(--ink); } 50% { box-shadow: 0 0 0 5px #fff3a8, 0 0 0 8px var(--ink); } }
+
+/* ── 목표 막대 ── */
+.goal-bar { display: flex; align-items: center; gap: 12px; padding: 4px 10px 6px; }
+.goal-bar[hidden] { display: none; }
+.goal-main { flex: 1; min-width: 0; }
+.goal-label { font: 11px var(--small); color: var(--dim); }
+.goal-label b { color: var(--gold); font-weight: normal; }
+.goal-text { font: 14px/1.35 var(--body); color: var(--text); }
+.goal-prog { position: relative; width: 140px; height: 26px; flex: none; }
+.goal-prog .bar { height: 100%; width: 0; background: repeating-linear-gradient(90deg, #5fd38a 0 9px, #2a7a44 9px 12px); transition: width 0.4s steps(6); }
+.goal-prog span { position: absolute; inset: 0; text-align: center; font: 11px/20px var(--small); color: var(--text); text-shadow: 1px 1px 0 var(--ink); }
+.goal-reward { display: flex; align-items: center; gap: 6px; padding: 0 8px; flex: none; }
+.goal-reward b { font: 14px var(--body); color: var(--gold); font-weight: normal; }
+.goal-bar.done { animation: goalDone 0.9s steps(6); }
+@keyframes goalDone { 30% { filter: brightness(1.6); transform: translateY(-3px); } }
+
+/* ── 날아가는 코인과 카드 ── */
+.fly-layer { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.fly-layer > * { position: fixed; left: 0; top: 0; will-change: transform; }
+.fly-card { width: 84px; height: 88px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.6)); }
+.tab.bump { animation: tabBump 0.5s steps(4); }
+@keyframes tabBump { 40% { transform: translateY(-5px) scale(1.08); filter: brightness(1.4); } }
+
+/* ── 화면 흔들림 ── */
+.shake { animation: shake 0.32s steps(8); }
+@keyframes shake { 15% { transform: translate(-4px, 2px); } 30% { transform: translate(4px, -2px); } 45% { transform: translate(-3px, -1px); } 60% { transform: translate(3px, 1px); } 80% { transform: translate(-1px, 0); } }
+
+@media (max-width: 760px) {
+  .goal-bar { flex-wrap: wrap; gap: 6px 10px; }
+  .goal-main { flex-basis: calc(100% - 60px); }
+  .goal-prog { flex: 1; width: auto; }
+  .coach { font-size: 14px; }
+}

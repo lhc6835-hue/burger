@@ -13,6 +13,16 @@
 <body>
 <div class="bg" aria-hidden="true"></div>
 
+<!-- 타이틀 -->
+<div class="title-screen" id="titleScreen">
+  <div class="title-card">
+    <canvas id="titleCanvas"></canvas>
+    <h1 class="title-logo" id="titleLogo" data-i18n="title">Burger Collector</h1>
+    <p class="title-sub" id="titleSub" data-i18n="title.sub">Grill it. Stack it. Collect 25,000+ burgers.</p>
+    <button class="btn big f-btn title-start" id="titleStart" data-i18n="title.start">Tap to start</button>
+  </div>
+</div>
+
 <header class="top">
   <div class="top-in">
     <div class="brand">
@@ -37,6 +47,15 @@
 <main>
   <!-- 주방 -->
   <section class="view kitchen active" id="view-kitchen">
+    <div class="goal-bar f-panel" id="goalBar" hidden>
+      <i class="ico i-star" style="--s:3"></i>
+      <div class="goal-main">
+        <div class="goal-label"><span data-i18n="goal.label">Goal</span> <b id="goalNum"></b></div>
+        <div class="goal-text" id="goalText"></div>
+      </div>
+      <div class="goal-prog f-inset"><div class="bar" id="goalBar2"></div><span id="goalProg"></span></div>
+      <div class="goal-reward f-inset" id="goalReward"><i class="ico i-coin" style="--s:2"></i><b id="goalCoins"></b></div>
+    </div>
     <div class="k-top">
       <div class="panel f-panel grill-panel">
         <div class="ph">
@@ -149,6 +168,11 @@
 </div>
 
 <div class="toasts" id="toasts"></div>
+
+<!-- 첫 버거 안내 -->
+<div class="coach f-paper" id="coach" hidden><div class="coach-text" id="coachText"></div><div class="coach-bar f-inset" id="coachBarWrap"><i id="coachBar"></i></div></div>
+<div class="coach-arrow" id="coachArrow" hidden><i class="ico i-up" style="--s:4"></i></div>
+<div class="fly-layer" id="flyLayer"></div>
 
 <script type="module" src="js/game.js"></script>
 </body>

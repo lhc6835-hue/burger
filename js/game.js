@@ -18,7 +18,7 @@ let uid = 1;
 const SAVE_KEY = 'burger-collector-v1';
 const defaultState = () => ({
   coins: 0, unlocked: Object.fromEntries(STARTER.map((k) => [k, 1])), slots: 2, heat: 0, thermo: false,
-  found: {}, hints: {}, served: 0, earned: 0, sound: true, music: true, unseen: 0, tutorial: true,
+  found: {}, hints: {}, served: 0, earned: 0, sound: true, music: true, goal: 0, flags: {}, unseen: 0, tutorial: true,
 });
 let S = defaultState();
 try {
@@ -41,7 +41,8 @@ try {
 })();
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* 무시 */ } }
 
-const heatMult = () => UPGRADES.heat.mult[S.heat];
+// 첫 버거 안내 중에는 불을 2배로 (기다리는 시간 줄이기)
+const heatMult = () => UPGRADES.heat.mult[S.heat] * (S.tutorial ? 2 : 1);
 const MAX_LAYERS = 30;
 
 // ───────── 주방 상태 ─────────
@@ -319,6 +320,7 @@ function slotAction(i, act) {
   if (act === 'flip') {
     if (it.flipT >= 0) return;
     it.flipT = 0;
+    it.flips = (it.flips || 0) + 1;
     sfx.flip();
   } else if (act === 'up') {
     if (it.flipT >= 0) return;
@@ -348,7 +350,6 @@ function putOnGrill(k) {
   }
   gLights.add(p.x, p.y, 30, hex('#ffb35a'), 0.5, 0.4, 0.5);
   renderSlotUi();
-  if (S.tutorial && kind === 'patty') toast(t('toast.flipTip'), 3200);
 }
 
 // ───────── 조립대 ─────────
@@ -532,7 +533,11 @@ function drawBoard(time) {
       }
       return;
     }
-    if (pose.landed && !L.landed) { L.landed = true; onLand(L, M, kind, yb - h, i); }
+    if (pose.landed && !L.landed) {
+      L.landed = true;
+      onLand(L, M, kind, yb - h, i);
+      if (L.r === 'top') shake($('.board-stage'));
+    }
     // 떨어지는 동안 착지 지점에 그림자
     if (!pose.landed && !M.drizzle && i > 0) {
       const w = 6 + 16 * pose.fall, a = 0.32 * pose.fall;
@@ -614,6 +619,10 @@ function finishServe() {
   S.earned += price + bonus;
   S.served++;
   S.tutorial = false;
+  // 목표용 기록
+  if (b.n >= 1 && b.all(2)) S.flags.medium = 1;
+  if (b.n >= 2) S.flags.double = 1;
+  if (entry && entry.g >= 1) S.flags.unc = 1;
   save();
   board.layers = []; board.lid = null;
   afterBoardChange();
@@ -645,7 +654,7 @@ function showResult(stack, entry, price, bonus, notes, isNew) {
   $('#resBonus').textContent = bonus ? t('res.bonus', { b: fmt(bonus) }) : '';
   m.hidden = false;
   sfx.reveal(g, isNew);
-  setTimeout(() => sfx.coin(), 650);
+  flyCoins($('#resPrice'), price + bonus, Math.min(14, 6 + g * 2), 0.8);
   // 버스트
   const cy = RH - 22 - hgt / 2;
   const P = res.parts;
@@ -707,7 +716,15 @@ function pixelRays(f, cx, cy, n, rot, c) {
       f.px(x, y, on ? tones[band] : core[band]);
     }
 }
-$('#resClose').onclick = () => { $('#resultModal').hidden = true; res = null; };
+$('#resClose').onclick = () => {
+  const r = res;
+  const from = $('#resultCanvas').getBoundingClientRect();
+  $('#resultModal').hidden = true;
+  res = null;
+  if (r && r.isNew && r.entry) flyCard(r.stack, from);
+  if (S.served === 1) window.scrollTo({ top: 0, behavior: 'smooth' }); // 첫 버거 뒤엔 목표 막대가 보이게
+  setTimeout(checkGoals, r && r.isNew ? 900 : 200);
+};
 
 // ───────── 재료 메뉴 ─────────
 let pantryCat = 'bun';
@@ -719,6 +736,11 @@ function ingIcon(k) {
   c.getContext('2d').drawImage(iconCache[k], 0, 0);
   return c;
 }
+function setPantryCat(c) {
+  pantryCat = c;
+  document.querySelectorAll('#pantryTabs button').forEach((x) => { x.className = x.dataset.cat === c ? 'f-tabOn on' : 'f-dark'; });
+  renderPantry();
+}
 function renderPantry() {
   const el = $('#pantry');
   el.innerHTML = '';
@@ -727,6 +749,7 @@ function renderPantry() {
     const ing = INGS[k];
     const card = document.createElement('div');
     card.className = 'ing f-card';
+    card.dataset.k = k;
     const art = document.createElement('div');
     art.className = 'art';
     art.appendChild(ingIcon(k));
@@ -768,9 +791,7 @@ function renderPantry() {
 $('#pantryTabs').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  pantryCat = b.dataset.cat;
-  document.querySelectorAll('#pantryTabs button').forEach((x) => { x.classList.toggle('on', x === b); x.className = `${x === b ? 'f-tabOn on' : 'f-dark'}`; });
-  renderPantry();
+  setPantryCat(b.dataset.cat);
 });
 
 // ───────── 상점 ─────────
@@ -828,6 +849,7 @@ function buyIng(k) {
   S.unlocked[k] = 1;
   save();
   toast(t('toast.unlocked', { name: ingName(k) }));
+  setTimeout(checkGoals, 400);
   renderShop(); renderPantry(); updateHud();
 }
 function buyUpgrade(key) {
@@ -987,18 +1009,19 @@ function switchView(v) {
   document.querySelectorAll('.view').forEach((s) => s.classList.toggle('active', s.id === `view-${v}`));
   if (v === 'shop') renderShop();
   if (v === 'book') { S.unseen = 0; save(); renderBook(); }
-  if (v === 'kitchen') renderPantry();
+  if (v === 'kitchen') { renderPantry(); setTimeout(checkGoals, 300); }
   updateHud();
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { audioUnlock(); t.dataset.view === 'book' ? sfx.book() : sfx.tap(); switchView(t.dataset.view); }));
 
-let shownCoins = S.coins;
+let shownCoins = S.coins, coinHold = 0;
 function updateHud() {
   const pill = $('.counter');
-  if (S.coins > shownCoins) { pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump'); }
-  shownCoins = S.coins;
-  $('#coins').textContent = fmt(S.coins);
+  const shown = S.coins - coinHold;
+  if (shown > shownCoins) { pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump'); }
+  shownCoins = shown;
+  $('#coins').textContent = fmt(shown);
   $('#found').textContent = Object.keys(S.found).filter((id) => BY_ID[id]).length;
   $('#total').textContent = fmt(CATALOG.length);
   const bb = $('#bookBadge');
@@ -1050,12 +1073,268 @@ function loop(now) {
     if (uiTick > 0.1) { uiTick = 0; refreshSlotUi(); }
   }
   drawResult(dt);
+  if (titleOpen) drawTitle(dt);
+  updateCoach();
   requestAnimationFrame(loop);
 }
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#detailModal').hidden = true; if (!$('#resultModal').hidden) $('#resClose').click(); }
 });
+
+// ───────── 연출: 흔들림, 날아가는 코인과 카드 ─────────
+function shake(el) {
+  if (!el) return;
+  el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+}
+const modalOpen = () => !$('#resultModal').hidden || !$('#detailModal').hidden;
+function centerOf(el) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, ok: r.width > 0 && r.height > 0 };
+}
+// 코인 아이콘이 from에서 위쪽 코인 칸으로 날아가고, 도착할 때마다 숫자가 올라간다
+function flyCoins(fromEl, amount, n = 8, delay = 0) {
+  if (amount <= 0) return;
+  coinHold += amount;
+  updateHud();
+  const start = () => {
+    const a = fromEl && centerOf(fromEl), b = centerOf($('#coins'));
+    if (!a || !a.ok || !b.ok) { coinHold -= amount; updateHud(); return; }
+    let left = amount;
+    for (let i = 0; i < n; i++) {
+      const part = i === n - 1 ? left : Math.floor(amount / n);
+      left -= part;
+      const el = document.createElement('i');
+      el.className = 'ico i-coin';
+      el.style.setProperty('--s', 3);
+      $('#flyLayer').appendChild(el);
+      const sx = a.x + rng.range(-24, 24) - 13, sy = a.y + rng.range(-10, 10) - 13;
+      const dx = b.x - 13 - sx, dy = b.y - 13 - sy;
+      const anim = el.animate([
+        { transform: `translate(${sx}px, ${sy}px) scale(0.6)` },
+        { transform: `translate(${sx + rng.range(-30, 30)}px, ${sy - rng.range(30, 70)}px) scale(1.2)`, offset: 0.3 },
+        { transform: `translate(${sx + dx}px, ${sy + dy}px) scale(0.7)` },
+      ], { duration: 560 + i * 25, delay: i * 55, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'backwards' });
+      anim.onfinish = () => {
+        el.remove();
+        coinHold -= part;
+        updateHud();
+        if (i % 2 === 0 || i === n - 1) sfx.coin();
+      };
+    }
+  };
+  setTimeout(start, delay * 1000);
+}
+// 새로 발견한 버거 카드가 도감 탭으로 날아가 꽂힌다
+function flyCard(stack, fromRect) {
+  const tab = document.querySelector('.tab[data-view=book]');
+  const b = centerOf(tab);
+  if (!b.ok) return;
+  const src = burgerCanvas(stack, 42, 44, false);
+  const c = document.createElement('canvas');
+  c.className = 'fly-card';
+  c.width = src.width; c.height = src.height;
+  c.getContext('2d').drawImage(src, 0, 0);
+  $('#flyLayer').appendChild(c);
+  const sx = fromRect.left + fromRect.width / 2 - 42, sy = fromRect.top + fromRect.height / 2 - 44;
+  const ex = b.x - 42, ey = b.y - 44;
+  const anim = c.animate([
+    { transform: `translate(${sx}px, ${sy}px) scale(1.6)` },
+    { transform: `translate(${(sx + ex) / 2}px, ${Math.min(sy, ey) - 80}px) scale(1.1) rotate(-12deg)`, offset: 0.45 },
+    { transform: `translate(${ex}px, ${ey}px) scale(0.25) rotate(8deg)` },
+  ], { duration: 820, easing: 'cubic-bezier(.4,0,.6,1)' });
+  anim.onfinish = () => {
+    c.remove();
+    tab.classList.remove('bump'); void tab.offsetWidth; tab.classList.add('bump');
+    sfx.book();
+    updateHud();
+  };
+}
+
+// ───────── 초반 목표 ─────────
+const foundCount = () => Object.keys(S.found).filter((id) => BY_ID[id]).length;
+const GOALS = [
+  { id: 'first', need: 1, cur: () => S.served, reward: 150 },
+  { id: 'unlock', need: 1, cur: () => Object.keys(S.unlocked).length - STARTER.length, reward: 60 },
+  { id: 'dex3', need: 3, cur: foundCount, reward: 120 },
+  { id: 'medium', need: 1, cur: () => (S.flags.medium ? 1 : 0), reward: 120 },
+  { id: 'double', need: 1, cur: () => (S.flags.double ? 1 : 0), reward: 150 },
+  { id: 'unc', need: 1, cur: () => (S.flags.unc ? 1 : 0), reward: 200 },
+  { id: 'dex10', need: 10, cur: foundCount, reward: 400 },
+];
+let goalBusy = false;
+function renderGoal() {
+  const bar = $('#goalBar');
+  const G = GOALS[S.goal];
+  if (!G) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const cur = Math.min(G.need, Math.max(0, G.cur()));
+  $('#goalNum').textContent = `${S.goal + 1}/${GOALS.length}`;
+  $('#goalText').textContent = t(`goal.${G.id}`);
+  $('#goalProg').textContent = `${cur} / ${G.need}`;
+  $('#goalBar2').style.width = `${(cur / G.need) * 100}%`;
+  $('#goalCoins').textContent = `+${fmt(G.reward)}`;
+}
+function checkGoals() {
+  renderGoal();
+  const G = GOALS[S.goal];
+  if (!G || goalBusy || modalOpen() || titleOpen) return;
+  if (G.cur() < G.need) return;
+  goalBusy = true;
+  const bar = $('#goalBar');
+  bar.classList.remove('done'); void bar.offsetWidth; bar.classList.add('done');
+  sfx.reveal(1, false);
+  S.coins += G.reward;
+  S.earned += G.reward;
+  S.goal++;
+  save();
+  flyCoins($('#goalReward'), G.reward, 8, 0.25);
+  toast(t('toast.goal', { c: fmt(G.reward) }));
+  setTimeout(() => {
+    goalBusy = false;
+    renderGoal();
+    if (!GOALS[S.goal]) toast(t('toast.goalsDone'), 3200);
+    checkGoals(); // 이미 달성한 다음 목표가 있으면 이어서
+  }, 1400);
+}
+
+// ───────── 첫 버거 안내 ─────────
+let coachTarget = null, coachKey = '';
+const slotEl = (i, act) => document.querySelector(act ? `#slotUi .slot.foot[data-i="${i}"] [data-act=${act}]` : `#slotUi .slot.foot[data-i="${i}"]`);
+function coachStep() {
+  if (!S.tutorial || titleOpen || view !== 'kitchen' || modalOpen() || serving) return null;
+  const find = (kind) => grill.slice(0, S.slots).findIndex((g) => g && g.kind === kind);
+  const bunI = find('bun'), patI = find('patty');
+  const L = board.layers;
+  const hasPatty = L.some((l) => INGS[l.k].kind === 'patty');
+  const hasTop = L.some((l) => ['top', 'sauce'].includes(INGS[l.k].kind));
+  const bunK = Object.keys(S.unlocked).find((k) => INGS[k].kind === 'bun') || 'sesame';
+  const patK = Object.keys(S.unlocked).find((k) => INGS[k].kind === 'patty') || 'beef';
+  const pantryBtn = (k, cat) => ({ cat, sel: `#pantry .ing[data-k="${k}"] [data-a=grill]`, key: `p-${k}` });
+  if (!L.length) {
+    if (bunI < 0) return { ...pantryBtn(bunK, 'bun'), text: t('tut.bun') };
+    if (patI < 0 && !hasPatty) return { ...pantryBtn(patK, 'patty'), text: t('tut.patty') };
+    const it = grill[bunI];
+    if (it.t >= 0.3) return { el: slotEl(bunI, 'up'), key: `bu${bunI}`, text: t('tut.bunUp') };
+    return { el: slotEl(bunI), key: `bt${bunI}`, text: t('tut.toasting'), progress: it.t / 0.3 };
+  }
+  if (!hasPatty) {
+    if (patI < 0) return { ...pantryBtn(patK, 'patty'), text: t('tut.patty') };
+    const it = grill[patI];
+    if (it.flipT >= 0) return null;
+    if (!it.flips) {
+      if (it.a >= 0.47) return { el: slotEl(patI, 'flip'), key: `pf${patI}`, text: t('tut.flip'), urgent: true };
+      return { el: slotEl(patI), key: `pw${patI}`, text: t('tut.wait1'), progress: it.a / 0.47 };
+    }
+    const avg = (it.a + it.b) / 2;
+    if (avg >= 0.4) return { el: slotEl(patI, 'up'), key: `pu${patI}`, text: t('tut.pattyUp') };
+    return { el: slotEl(patI), key: `pw2${patI}`, text: t('tut.wait2'), progress: clamp((avg - 0.23) / 0.17) };
+  }
+  if (!hasTop) {
+    const k = ['lettuce', 'tomato', 'cheddar'].find((x) => S.unlocked[x]) || 'lettuce';
+    return { cat: 'top', sel: `#pantry .ing[data-k="${k}"]`, key: `t-${k}`, text: t('tut.topping') };
+  }
+  return { sel: '#serveBtn', key: 'serve', text: t('tut.serve') };
+}
+function updateCoach() {
+  const st = coachStep();
+  const coach = $('#coach'), arrow = $('#coachArrow');
+  let el = st && (st.el || (st.sel && document.querySelector(st.sel)));
+  // 단계가 바뀌는 순간에만 재료 탭을 맞춰 준다 (안내 중에도 다른 탭을 자유롭게 볼 수 있게)
+  if (st && st.cat && st.key !== coachKey && pantryCat !== st.cat) { setPantryCat(st.cat); el = document.querySelector(st.sel); }
+  if (coachTarget && coachTarget !== el) coachTarget.classList.remove('tut-target');
+  if (!st || !el) { coach.hidden = true; arrow.hidden = true; coachTarget = null; return; }
+  const isBtn = el.tagName === 'BUTTON' || el.classList.contains('ing');
+  if (isBtn) el.classList.add('tut-target');
+  coachTarget = isBtn ? el : null;
+  if (st.key !== coachKey) {
+    coachKey = st.key;
+    $('#coachText').innerHTML = st.text;
+    const r0 = el.getBoundingClientRect();
+    if (r0.bottom < 60 || r0.top > innerHeight - 40) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  $('#coachBarWrap').hidden = st.progress == null;
+  if (st.progress != null) $('#coachBar').style.width = `${clamp(st.progress) * 100}%`;
+  coach.classList.toggle('urgent', !!st.urgent);
+  coach.hidden = false; arrow.hidden = false;
+  const r = el.getBoundingClientRect();
+  const cw = coach.offsetWidth, ch = coach.offsetHeight;
+  const cx = r.left + r.width / 2;
+  const above = r.top - ch - 44 > 64;
+  const top = above ? r.top - ch - 40 : r.bottom + 40;
+  coach.style.left = `${clamp(cx - cw / 2, 8, innerWidth - cw - 8)}px`;
+  coach.style.top = `${top}px`;
+  arrow.classList.toggle('up', !above);
+  arrow.style.left = `${cx}px`;
+  arrow.style.top = `${above ? r.top - 34 : r.bottom + 4}px`;
+}
+
+// ───────── 타이틀 화면 ─────────
+let titleOpen = true, titleT = 0, titleShown = false;
+const TW = 128, TH = 112, TPLATE = 98;
+const titleScr = new Screen($('#titleCanvas'), TW, TH);
+const tParts = new Particles(new Rng(3));
+const TITLE_STACK = [
+  { k: 'sesame', r: 'bot', t: 0.35 }, { k: 'beef', a: 0.47, b: 0.47 }, { k: 'cheddar' },
+  { k: 'tomato' }, { k: 'lettuce' }, { k: 'sesame', r: 'top', t: 0.4 },
+].map((L, i) => ({ ...L, seed: 40 + i * 13, at: 0.35 + i * 0.38 + (i === 5 ? 0.25 : 0) }));
+function drawTitle(dt) {
+  titleT += dt;
+  const f = titleScr.f;
+  f.clear();
+  const lidL = TITLE_STACK[5];
+  const lidT = lidL.at + motionOf(lidL, 'bun').T;
+  if (titleT > lidT) pixelRays(f, TW / 2, TPLATE - 26, 10, (titleT - lidT) * 0.3, hex('#ffb02e'));
+  drawPlate(f, TW / 2, TPLATE, 42);
+  let acc = TPLATE, dip = 0;
+  // 착지 충격
+  TITLE_STACK.forEach((L) => {
+    const M = motionOf(L, INGS[L.k].kind);
+    const p = M.pieces ? null : layerPose(M, titleT - L.at);
+    if (p) dip += kickAt(M, p.s) * 0.5;
+  });
+  TITLE_STACK.forEach((L, i) => {
+    const kind = INGS[L.k].kind, M = motionOf(L, kind), tt = titleT - L.at;
+    const h = layerH(L);
+    const yb = acc + dip * (i / TITLE_STACK.length);
+    acc -= h;
+    if (tt < 0) return;
+    if (M.pieces) drawPieces(f, (sf, ax, ay) => drawLayer(sf, L, ax, ay, 46, titleT), TW / 2, yb, L, M, tt);
+    else {
+      const pose = layerPose(M, tt);
+      const Ld = M.melt ? { ...L, melt: pose.landed ? clamp(pose.s / M.melt) : 0.15 } : L;
+      if (pose.settled) drawLayer(f, Ld, TW / 2, Math.round(yb), 46, titleT);
+      else drawPosed(f, (sf, ax, ay) => drawLayer(sf, Ld, ax, ay, 46, titleT), TW / 2, yb, pose);
+    }
+  });
+  if (!titleShown && titleT > lidT) {
+    titleShown = true;
+    const cy = TPLATE - 26;
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * TAU, sp = rng.range(50, 130);
+      tParts.spawn({ kind: K.STAR, x: TW / 2, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 3, life: rng.range(0.6, 1.2), size: rng.int(1, 3), color: i % 3 ? 0xffc23a : 0xffffff });
+    }
+    tParts.spawn({ kind: K.RING, x: TW / 2, y: cy, r0: 4, r1: 80, life: 0.6, color: 0xffd25e });
+    $('#titleLogo').classList.add('show'); $('#titleSub').classList.add('show'); $('#titleStart').classList.add('show');
+  }
+  if (titleT > lidT && titleT < lidT + 0.14) flare(f, TW / 2, TPLATE - 26, 30, 1 - (titleT - lidT) / 0.14, 0xffd25e);
+  if (titleT > lidT + 0.5 && rng.chance(0.06)) tParts.spawn({ kind: K.STAR, x: TW / 2 + rng.range(-30, 30), y: TPLATE - rng.range(8, 44), life: 0.7, size: rng.int(1, 2), color: 0xffe08a });
+  tParts.update(dt);
+  tParts.draw(f);
+  titleScr.present(hex('#160c06'));
+}
+function closeTitle() {
+  if (!titleOpen) return;
+  audioUnlock();
+  sfx.tap();
+  titleOpen = false;
+  const el = $('#titleScreen');
+  el.classList.add('out');
+  setTimeout(() => { el.hidden = true; }, 400);
+  setTimeout(checkGoals, 600);
+}
+$('#titleScreen').addEventListener('click', closeTitle);
+document.addEventListener('keydown', (e) => { if (titleOpen && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) { e.preventDefault(); closeTitle(); } });
 
 // ───────── 언어 ─────────
 function applyLang() {
@@ -1067,14 +1346,13 @@ function applyLang() {
   document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
   document.querySelectorAll('[data-ing]').forEach((el) => { el.textContent = ingName(el.dataset.ing); });
   $('#langBtn').textContent = getLang() === 'ko' ? 'EN' : 'KO';
-  renderPantry(); renderSlotUi(); afterBoardChange(); updateHud();
+  renderPantry(); renderSlotUi(); afterBoardChange(); updateHud(); renderGoal();
   if (view === 'shop') renderShop();
   if (view === 'book') renderBook();
 }
 $('#langBtn').onclick = () => { audioUnlock(); sfx.tap(); setLang(getLang() === 'ko' ? 'en' : 'ko'); applyLang(); };
 
 applyLang();
-if (S.tutorial) setTimeout(() => toast(t('toast.welcome'), 4200), 400);
 requestAnimationFrame(loop);
 
 // 디버그용 (콘솔에서 확인)
