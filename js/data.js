@@ -118,11 +118,11 @@ const COUNTS = [
 ];
 const DONE_S = [0, 1, 2, 1, 0];
 const DONE_D = [
-  '…근데 고기가 아직 차갑다. 용감한 사람만 먹을 수 있다.',
-  '속은 촉촉한 선홍빛.',
-  '겉은 바삭, 속은 분홍빛. 완벽한 밸런스.',
-  '속까지 꼼꼼히 익혀 든든하다.',
-  '숯 향이… 아니, 그냥 숯이다.',
+  '…근데 고기가 아직 차갑다. 고든 램지: "It\'s RAW!"',
+  '아직 음메 소리가 들린다. 레어 감성.',
+  '겉바속촉 미디엄. 이 맛에 버거 먹지.',
+  '꼼꼼하게 익혀 든든하다. 아빠 입맛 저격.',
+  '숯불향 첨가… 아니 그냥 숯이다. 킹받네.',
 ];
 
 // ── 레시피 DSL ──  예) 'beef:m*3 cheddar ketchup'
@@ -193,11 +193,11 @@ export function analyze(stack) {
 const SPECIALS = [
   // 신화
   { key: 'crown', g: 5, name: '왕관 버거', hint: '와규 세 장 이상을 미디엄으로, 금박 두 장, 트러플, 블루치즈. 브리오슈는 황금빛으로.',
-    d: '모든 최고급 재료가 한 자리에. 먹기 전에 경례부터.',
+    d: "먹기 전에 경례부터. 충성!",
     cond: (b) => b.c('wagyu') >= 3 && b.all(2) && b.c('gold') >= 2 && b.has('truffle', 'blue') && b.bun === 'brioche' && b.buns(2),
     rec: () => recipe('wagyu:m*3 blue truffle gold*2', 'brioche', 'gold') },
   { key: 'perfect', g: 5, name: '완벽주의자', hint: '세 장 이상의 패티를, 한 치의 오차 없이 양면 고르게 미디엄으로. 빵은 황금빛으로.',
-    d: '0.01초도 허투루 쓰지 않은 집념의 결정체.',
+    d: "0.01초도 허투루 쓰지 않은 집념. 갓생 그 자체.",
     cond: (b) => b.n >= 3 && b.pats.every((p) => Math.abs(p.v - 0.465) <= 0.03 && Math.abs(p.a - p.b) <= 0.06) && b.buns(2),
     rec: () => recipe('beef:m*3 cheddar', 'sesame', 'gold') },
   { key: 'aurora', g: 5, name: '오로라 버거', hint: '소스 다섯 종류 전부, 그리고 서로 다른 토핑 열네 가지 이상.',
@@ -223,15 +223,15 @@ const SPECIALS = [
     rec: () => recipe('beef:m lettuce tomato cheddar onion pickle bacon egg mushroom pineapple jalapeno kimchi avocado') },
   // 영웅
   { key: 'lucky7', g: 3, name: '럭키 세븐', hint: '웰던 패티를 정확히 일곱 장.',
-    d: '7이 세 번 겹치면 잭팟. 패티 일곱 장이면 배부름.',
+    d: "777 잭팟! 그리고 식곤증.",
     cond: (b) => b.n === 7 && b.all(3),
     rec: () => recipe('beef:w*7') },
   { key: 'babel', g: 3, name: '바벨탑', hint: '익힌 패티 여섯 장 이상.',
-    d: '하늘에 닿으려다 턱이 먼저 빠졌다.',
+    d: "하늘에 닿으려다 턱이 먼저 나갔다.",
     cond: (b) => b.n >= 6 && b.none(0),
     rec: () => recipe('beef:m*6') },
   { key: 'giga', g: 3, name: '기가 타워', hint: '전체 높이 26층 이상.',
-    d: '접시가 휘청인다.',
+    d: "접시가 비명을 지른다. 이게 맞나?",
     cond: (b) => b.size >= 26,
     rec: () => recipe('beef:m*4 lettuce*7 tomato*6 pickle*7') },
   { key: 'crowngold', g: 3, name: '골든 크라운', hint: '황금빛 빵, 미디엄 패티 두 장 이상.',
@@ -239,7 +239,7 @@ const SPECIALS = [
     cond: (b) => b.buns(2) && b.all(2) && b.n >= 2,
     rec: () => recipe('beef:m*2 cheddar', 'sesame', 'gold') },
   { key: 'fullspectrum', g: 3, name: '풀 스펙트럼', hint: '생부터 재까지, 여덟 가지 굽기의 패티를 한 버거에.',
-    d: '고기가 겪을 수 있는 모든 운명이 한 버거에.',
+    d: "생부터 재까지. 패티 멀티버스에 오신 걸 환영합니다.",
     cond: (b) => b.cats.size === 8,
     rec: () => recipe('beef:r0 beef:r beef:m beef:w beef:b beef:f beef:c beef:a') },
   { key: 'gradient', g: 3, name: '그라데이션', hint: '생부터 탄 것까지, 다섯 가지 굽기의 패티를 한 버거에.',
@@ -271,7 +271,7 @@ const SPECIALS = [
     cond: (b) => b.mids >= 3,
     rec: () => recipe('beef:m mid beef:m mid beef:m mid beef:m') },
   { key: 'devil', g: 3, name: '데빌 버거', hint: '탄 빵, 탄 패티, 스리라차 셋 이상.',
-    d: '악마도 한 입 먹고 물을 찾았다.',
+    d: "악마도 한 입 먹고 우유를 찾았다.",
     cond: (b) => b.buns(3) && b.all(4) && b.c('sriracha') >= 3,
     rec: () => recipe('beef:b*2 sriracha*3', 'sesame', 'burnt') },
   { key: 'truffgarden', g: 3, name: '트러플 가든', hint: '패티 없이, 트러플과 양상추와 토마토.',
@@ -280,7 +280,7 @@ const SPECIALS = [
     rec: () => recipe('lettuce tomato truffle') },
   // 희귀
   { key: 'ashes', g: 2, name: '잿더미 버거', hint: '패티가 전부 재가 될 때까지 기다리기.',
-    d: '흙에서 와서 흙으로.',
+    d: "흙에서 와서 흙으로. 삼가 고인의 명복을.",
     cond: (b) => b.all(7),
     rec: () => recipe('beef:a') },
   { key: 'charpillar', g: 2, name: '숯 기둥', hint: '새카맣게 탄 패티 네 장 이상.',
@@ -288,7 +288,7 @@ const SPECIALS = [
     cond: (b) => b.n >= 4 && b.all(4),
     rec: () => recipe('beef:b*4') },
   { key: 'quad', g: 2, name: '쿼드 몬스터', hint: '익힌 패티 네다섯 장.',
-    d: '입을 최대한 벌려도 모자라다.',
+    d: "입 최대한 벌려. 더. 더!!",
     cond: (b) => b.n >= 4 && b.n <= 5 && b.none(0),
     rec: () => recipe('beef:m*4 cheddar') },
   { key: 'tricolor', g: 2, name: '삼색 패티', hint: '소고기, 치킨, 와규를 한 번에.',
@@ -312,11 +312,11 @@ const SPECIALS = [
     cond: (b) => b.has('jalapeno', 'avocado', 'tomato', 'onion'),
     rec: () => recipe('beef:m avocado tomato onion jalapeno') },
   { key: 'kburger', g: 2, name: 'K-버거', hint: '김치, 계란후라이, 양상추.',
-    d: '밥 대신 빵에 얹은 김치계란.',
+    d: "밥 대신 빵에 얹은 김치계란. 엄마: \"그래도 밥을 먹어야지.\"",
     cond: (b) => b.has('kimchi', 'egg', 'lettuce'),
     rec: () => recipe('lettuce beef:m kimchi egg') },
   { key: 'minimal', g: 2, name: '미니멀리스트', hint: '황금빛 빵과 미디엄 패티 한 장. 그 외엔 아무것도.',
-    d: '덜어낼수록 완벽해진다.',
+    d: "덜어낼수록 완벽해진다. 미니멀 갓생.",
     cond: (b) => b.n === 1 && b.inner.length === 1 && b.all(2) && b.buns(2),
     rec: () => recipe('beef:m', 'sesame', 'gold') },
   { key: 'blackwhite', g: 2, name: '흑과 백', hint: '먹물번에 마요네즈 두 번 이상.',
@@ -349,11 +349,11 @@ const SPECIALS = [
     rec: () => recipe('chicken:w egg mayo', 'brioche', 'gold') },
   // 고급
   { key: 'briquette', g: 1, name: '연탄 버거', hint: '패티가 전부 숯이 될 때까지.',
-    d: '고기였던 것. 지금은 훌륭한 연료.',
+    d: "고기였던 것. 지금은 훌륭한 연료. 실패한 듯 성공했다.",
     cond: (b) => b.n >= 1 && b.pats.every((p) => p.cat >= 6),
     rec: () => recipe('beef:c') },
   { key: 'flambe', g: 1, name: '불쇼 버거', hint: '불이 붙은 패티를 하나라도 넣기.',
-    d: '셰프가 일부러 그런 척하고 있다.',
+    d: "셰프가 일부러 그런 척하고 있다. 아님.",
     cond: (b) => b.pats.some((p) => p.cat >= 5),
     rec: () => recipe('beef:f') },
   { key: 'breakfast', g: 1, name: '아침식사 버거', hint: '계란, 베이컨, 체다치즈.',
@@ -373,19 +373,19 @@ const SPECIALS = [
     cond: (b) => b.has('onion') && b.c('onionring') >= 2,
     rec: () => recipe('beef:m onion onionring*2') },
   { key: 'halfhalf', g: 1, name: '반반 버거', hint: '패티 두 장. 하나는 생, 하나는 탄 것.',
-    d: '평균을 내면 미디엄이다. 아마도.',
+    d: "평균 내면 미디엄이다. 수학적으로는 맞음.",
     cond: (b) => b.n === 2 && b.cats.has(0) && b.cats.has(4),
     rec: () => recipe('beef:r0 beef:b') },
   { key: 'oneside', g: 1, name: '한쪽만 구운 버거', hint: '한 면은 새카맣고 다른 면은 날것인 패티.',
-    d: '뒤집는 걸 깜빡했다.',
+    d: "뒤집는 걸 깜빡했다. 누군지 다 알아.",
     cond: (b) => b.uneven,
     rec: () => recipe('beef:u') },
   { key: 'rawtower', g: 1, name: '생고기 탑', hint: '생 패티 네 장 이상.',
-    d: '정육점 진열대를 그대로 옮겼다.',
+    d: "\"It's RAW!\" × 4. 정육점 진열대 그 자체.",
     cond: (b) => b.n >= 4 && b.all(0),
     rec: () => recipe('beef:r0*4') },
   { key: 'charcoal', g: 1, name: '숯검댕 버거', hint: '빵도 패티도 전부 새카맣게.',
-    d: '불조심.',
+    d: "괜찮아, 다 괜찮아. (안 괜찮음)",
     cond: (b) => b.buns(3) && b.all(4),
     rec: () => recipe('beef:b', 'sesame', 'burnt') },
   { key: 'garden', g: 1, name: '가든 버거', hint: '패티 없이 채소 세 가지 이상.',
@@ -406,11 +406,11 @@ const SPECIALS = [
     rec: () => recipe('chicken:w bacon mid lettuce tomato') },
   // 일반
   { key: 'air', g: 0, name: '공기 버거', hint: '빵 사이에 아무것도 넣지 않기.',
-    d: '공기 맛이 난다. 신선한 공기.',
+    d: "공기 맛이 난다. 칼로리 0. 다이어트 성공?",
     cond: (b) => b.inner.length === 0,
     rec: () => recipe('') },
   { key: 'rawall', g: 0, name: '날것 그대로', hint: '굽지 않은 빵과 생 패티만.',
-    d: '조리라는 개념이 없는 버거.',
+    d: "고든 램지가 울고 갔다. \"It's RAW!\"",
     cond: (b) => b.buns(0) && b.n >= 1 && b.all(0) && b.inner.length === b.n,
     rec: () => recipe('beef:r0', 'sesame', 'raw') },
   { key: 'saucesand', g: 0, name: '소스 샌드', hint: '패티 없이 소스만.',
@@ -422,7 +422,7 @@ const SPECIALS = [
     cond: (b) => b.n === 0 && b.onlyOf(['cheddar', 'blue']),
     rec: () => recipe('cheddar') },
   { key: 'lettucesand', g: 0, name: '양상추 샌드', hint: '패티 없이 양상추만.',
-    d: '다이어트 중입니다.',
+    d: "다이어트 1일차. (n번째)",
     cond: (b) => b.n === 0 && b.onlyOf(['lettuce']),
     rec: () => recipe('lettuce') },
   { key: 'tomatosand', g: 0, name: '토마토 샌드', hint: '패티 없이 토마토만.',
@@ -438,7 +438,7 @@ for (const k of Object.keys(EN.OVERLOAD_EN)) {
       key: `over.${k}.${tier}`, over: k, tier, g: Math.min(5, 1 + tier + bonus),
       name: `${INGS[k].name} ${['듬뿍', '폭탄', '대재앙'][tier]} 버거`,
       hint: `${INGS[k].name}을(를) ${need}개 이상.`,
-      d: ['많다.', '너무 많다.', '과학자들이 걱정하고 있다.'][tier],
+      d: ['많이 넣었다.', '선 넘네…', '9000 넘었다!!'][tier],
       cond: (b) => b.c(k) >= need,
       rec: () => recipe(`beef:m ${k}*${need}`),
     });
@@ -583,7 +583,7 @@ export function descOf(e) {
     return EN.SPECIAL_EN[e.key][1];
   }
   const c = comboEn(e.combo)[1];
-  if (e.type === 'sand') return `No patty, just vibes. ${c}${EN.BUN_QUIP[e.bun]}`;
+  if (e.type === 'sand') return `No patty? Visible confusion. ${c}${EN.BUN_QUIP[e.bun]}`;
   return `${c} ${EN.DONE_QUIP[e.pat][e.done]}${EN.COUNT_QUIP[e.cnt]}${EN.BUN_QUIP[e.bun]}`;
 }
 export function hintOf(e) {
