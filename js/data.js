@@ -82,6 +82,7 @@ const BUN_PREFIX = { sesame: '', brioche: '브리오슈', squid: '먹물', pretz
 const BUN_S = { sesame: 0, brioche: 1, squid: 2, pretzel: 2 };
 const BUN_D = { sesame: '', brioche: ' 버터 향 브리오슈로 감쌌다.', squid: ' 새까만 먹물번이 인상적이다.', pretzel: ' 쫄깃한 프레첼번이 씹는 맛을 더한다.' };
 const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1); return w + ((c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28) ? a : b); };
+const KO_TITLE = {"none": "근본", "gold": "플렉스", "truffle": "트러플 셔플", "blue": "블루 무드", "onionring": "링 마스터", "avocado": "아보 허그", "kimchi": "서울 소울", "jalapeno": "핫 메스", "pineapple": "알로하", "mushroom": "버섯돌이", "egg": "에그셀런트", "bacon": "베이컨 중독", "cheddar": "치즈 폭포", "pickle": "새콤 피클", "onion": "눈물 쏙", "tomato": "토마토 토네이도", "lettuce": "잎새 한 장", "gold+truffle": "미다스의 손", "gold+blue": "귀족 블루", "gold+onionring": "황금 반지", "gold+avocado": "브런치 재벌", "gold+kimchi": "강남 골드", "gold+jalapeno": "핫 프로퍼티", "gold+pineapple": "보물섬", "gold+mushroom": "황금 버섯", "gold+egg": "황금알", "gold+bacon": "베이컨 플렉스", "gold+cheddar": "치즈 금괴", "gold+pickle": "부자 피클", "gold+onion": "황금 눈물", "gold+tomato": "루비 앤 골드", "gold+lettuce": "돈다발 상추", "truffle+blue": "냄새 귀족", "truffle+onionring": "파리지앵 링", "truffle+avocado": "힙스터 브런치", "truffle+kimchi": "발효 끝판왕", "truffle+jalapeno": "매운 도련님", "truffle+pineapple": "섬마을 귀족", "truffle+mushroom": "버섯 가족 모임", "truffle+egg": "트러플 에그 베네", "truffle+bacon": "숲속 베이컨", "truffle+cheddar": "고급진 치즈", "truffle+pickle": "새콤한 귀족", "truffle+onion": "프렌치 눈물", "truffle+tomato": "트러플 트러블", "truffle+lettuce": "럭셔리 샐러드", "blue+onionring": "블루링 서커스", "blue+avocado": "타이다이", "blue+kimchi": "발효 절친", "blue+jalapeno": "블루 플레임", "blue+pineapple": "블루 하와이", "blue+mushroom": "숲속 펑크", "blue+egg": "노른자 블루스", "blue+bacon": "스모키 블루스", "blue+cheddar": "치즈 대전", "blue+pickle": "새콤 블루스", "blue+onion": "블루 티어스", "blue+tomato": "레드 앤 블루", "blue+lettuce": "웨지 샐러드", "onionring+avocado": "바삭 과카", "onionring+kimchi": "K-크런치", "onionring+jalapeno": "불의 고리", "onionring+pineapple": "훌라후프", "onionring+mushroom": "요정의 고리", "onionring+egg": "아침 후광", "onionring+bacon": "로데오", "onionring+cheddar": "치즈 링마스터", "onionring+pickle": "튀김 바구니", "onionring+onion": "양파 인셉션", "onionring+tomato": "가든 파티", "onionring+lettuce": "크런치 타임", "avocado+kimchi": "K-과카", "avocado+jalapeno": "멕시칸 웨이브", "avocado+pineapple": "트로피쿨", "avocado+mushroom": "초록 숲", "avocado+egg": "브런치 클럽", "avocado+bacon": "베이컨 아보 허그", "avocado+cheddar": "과카 앤 치즈", "avocado+pickle": "그린 머신", "avocado+onion": "살사 베르데", "avocado+tomato": "과카몰리 영광", "avocado+lettuce": "샐러드 데이즈", "kimchi+jalapeno": "매운맛 외교", "kimchi+pineapple": "서울발 호놀룰루", "kimchi+mushroom": "템플 스테이", "kimchi+egg": "김볶밥 드림", "kimchi+bacon": "K-바비큐", "kimchi+cheddar": "치즈 K-드라마", "kimchi+pickle": "발효 열차", "kimchi+onion": "눈물의 16화", "kimchi+tomato": "레드 경보", "kimchi+lettuce": "쌈", "jalapeno+pineapple": "스위트 히트", "jalapeno+mushroom": "불타는 숲", "jalapeno+egg": "크레이지 에그", "jalapeno+bacon": "카우보이 킥", "jalapeno+cheddar": "할라피뇨 팝퍼", "jalapeno+pickle": "새콤 화끈", "jalapeno+onion": "불과 눈물", "jalapeno+tomato": "피코 파티", "jalapeno+lettuce": "쿨 앤 핫", "pineapple+mushroom": "정글 바닥", "pineapple+egg": "써니 아일랜드", "pineapple+bacon": "하와이안 베이컨", "pineapple+cheddar": "치즈 훌라", "pineapple+pickle": "탕수", "pineapple+onion": "티키 토치", "pineapple+tomato": "과일 샐러드 사고", "pineapple+lettuce": "비치 바디", "mushroom+egg": "숲속의 아침", "mushroom+bacon": "나무꾼", "mushroom+cheddar": "녹아내린 버섯", "mushroom+pickle": "새콤한 숲", "mushroom+onion": "어니언 포레스트", "mushroom+tomato": "빨간 버섯", "mushroom+lettuce": "숲길 산책", "egg+bacon": "빅 브렉퍼스트", "egg+cheddar": "모닝 글로리", "egg+pickle": "피크닉 에그", "egg+onion": "오믈렛 드림", "egg+tomato": "샥슈카", "egg+lettuce": "가든 브런치", "bacon+cheddar": "베이컨치즈", "bacon+pickle": "다이너 클래식", "bacon+onion": "스모키 마운틴", "bacon+tomato": "상추 빠진 BLT", "bacon+lettuce": "토마토 빠진 BLT", "cheddar+pickle": "드라이브스루", "cheddar+onion": "치즈 어니언", "cheddar+tomato": "토마토 멜트", "cheddar+lettuce": "치즈 그린", "pickle+onion": "핫도그 노점", "pickle+tomato": "델리 카운터", "pickle+lettuce": "크런치 스쿼드", "onion+tomato": "살사 나이트", "onion+lettuce": "샐러드 바", "tomato+lettuce": "클래식"};
 export const COMBOS = (() => {
   const L = [[]];
   TOPS.forEach((k) => L.push([k]));
@@ -91,7 +92,7 @@ export const COMBOS = (() => {
     const key = sorted.length ? sorted.join('+') : 'none';
     const byName = [...ks].sort((x, y) => NAME_ORDER.indexOf(x) - NAME_ORDER.indexOf(y));
     const nameKey = [...ks].sort().join('+');
-    const name = COMBO_NAME[nameKey] || (ks.length ? byName.map((k) => TOP_SHORT[k]).join('') : '플레인');
+    const name = KO_TITLE[key] || COMBO_NAME[nameKey] || (ks.length ? byName.map((k) => TOP_SHORT[k]).join('') : '플레인');
     const s = ks.reduce((a, k) => a + TOP_TIER[k], 0);
     let d;
     if (!ks.length) d = '빵과 패티. 그것이면 충분하다.';
@@ -473,7 +474,7 @@ export const ALL_CANDIDATES = [];
         const g = Math.min(3, gradeOfScore(score));
         cand.push({
           id: `N.${c.key}.${bun}`, type: 'sand', combo: c.key, bun, pat: '', g, score,
-          name: `${bp}${c.name}샌드`,
+          name: `${c.name} 샌드`,
           d: `패티 없이 만든 샌드위치. ${c.d}${BUN_D[bun]}`,
           hint: `패티 없이 · ${INGS[bun].name} · 핵심 토핑: ${c.ks.map((k) => INGS[k].name).join(' + ')}`,
           rec: () => comboRecipe(c, bun, null),
@@ -486,7 +487,7 @@ export const ALL_CANDIDATES = [];
             cand.push({
               id: `B.${c.key}.${bun}.${pat.key}.${ci}.${di}`, type: 'family', combo: c.key, bun, pat: pat.key, cnt: ci, done: di,
               g: gradeOfScore(score), score,
-              name: `${dn} ${cn.name} ${bp}${pat.name} ${c.name}버거`,
+              name: `${c.name} ${{ beef: '버거', chicken: '치킨버거', wagyu: '와규버거' }[pat.key]}`,
               d: `${c.d}${BUN_D[bun]} ${DONE_D[di]}`,
               hint: `${pat.name} 패티 ${ci + 1}장${ci === 2 ? ' 이상' : ''} · ${dn} · ${INGS[bun].name} · ${c.ks.length ? `핵심 토핑: ${c.ks.map((k) => INGS[k].name).join(' + ')}` : '토핑 없이'}`,
               rec: () => comboRecipe(c, bun, pat.key, di, ci),
@@ -568,13 +569,24 @@ export const toastLabel = (i) => (en() ? EN.TOAST_EN[i] : TOAST[i]);
 export const pattyShort = (k) => (en() ? EN.PATTY_EN[k] : INGS[k].name.replace(' 패티', ''));
 const comboEn = (key) => EN.COMBO_EN[key];
 const keyToppingsEn = (key) => (key === 'none' ? 'No toppings' : `Key toppings: ${key.split('+').map((k) => EN.ING_EN[k][0]).join(' + ')}`);
+// 이름은 메뉴판처럼 짧게 (조합 이름 + 버거 종류), 장수/굽기/빵은 부제로
+const PATTY_NOUN = { beef: 'Burger', chicken: 'Chicken Burger', wagyu: 'Wagyu Burger' };
 export function nameOf(e) {
   if (!en()) return e.name;
   if (e.type === 'special') return e.over ? EN.overloadName(e.over, e.tier) : EN.SPECIAL_EN[e.key][0];
-  const c = comboEn(e.combo)[0];
-  if (e.type === 'sand') return `${c} Sandwich${EN.BUN_TAG[e.bun]}`;
-  const p = e.pat === 'beef' ? '' : `${EN.PATTY_EN[e.pat]} `;
-  return `${EN.DONE_ADJ[e.pat][e.done]} ${p}${c}${EN.COUNT_TAG[e.cnt]}${EN.BUN_TAG[e.bun]}`;
+  const c = EN.COMBO_EN[e.combo][0];
+  if (e.type === 'sand') return `${c} Sandwich`;
+  return `${c} ${PATTY_NOUN[e.pat]}`;
+}
+export function subOf(e) {
+  if (e.type === 'special') return '';
+  const parts = [];
+  if (e.type === 'family') {
+    if (e.cnt > 0) parts.push(en() ? ['', 'Double', 'Triple'][e.cnt] : ['', '더블', '트리플'][e.cnt]);
+    parts.push(doneLabel(e.done));
+  }
+  if (e.bun !== 'sesame' || e.type === 'sand') parts.push(ingName(e.bun));
+  return parts.join(' · ');
 }
 // 설명 문장 고르기: 굽기/장수/빵이 한 칸씩 달라질 때마다 버전이 돌아가서 이웃한 버거끼리 겹치지 않는다
 const hashStr = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };

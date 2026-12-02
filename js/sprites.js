@@ -159,19 +159,28 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
       const under = L.under || DEFAULT_UNDER(Math.round(hw) - 1);
       let lo = Infinity, hi = -Infinity;
       for (let x = -half; x < half; x++) if (under[x] != null) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      // 조각 재료(양파, 피클 등) 사이의 빈틈은 양옆 조각 중 높은 쪽을 이어서 치즈가 다리처럼 건너간다
+      const surf = {};
+      for (let x = lo; x <= hi; x++) {
+        if (under[x] != null) { surf[x] = under[x]; continue; }
+        let l = x - 1, r = x + 1;
+        while (l >= lo && under[l] == null) l--;
+        while (r <= hi && under[r] == null) r++;
+        surf[x] = Math.min(under[l] ?? 0, under[r] ?? 0);
+      }
       const ys = {}, lowest = {};
       const bendIn = Math.max(0, bend);
       for (let x = -half; x < half; x++) {
         let off;
-        if (under[x] != null && x >= lo && x <= hi) {
+        if (x >= lo && x <= hi) {
           // 윗면 굴곡 따라가기: 5칸 평균이라 1픽셀 요철은 무시하고 둥근 모서리만 따라간다
           let sum = 0, n = 0;
-          for (let k = -2; k <= 2; k++) { const v = under[x + k]; if (v != null) { sum += v; n++; } }
+          for (let k = -2; k <= 2; k++) { const v = surf[x + k]; if (v != null) { sum += v; n++; } }
           off = Math.floor(clamp(sum / n, -2, 3) * bendIn + 0.35);
         } else {
           // 패티 밖으로 나온 부분: 모서리를 감싸며 최대 3칸까지만 처진다
-          const o = x < lo ? lo - x : x - hi;
-          const edgeOff = clamp(under[x < lo ? lo : hi] ?? 1, 0, 2);
+          const o = Math.max(1, x < lo ? lo - x : x - hi);
+          const edgeOff = clamp(surf[x < lo ? lo : hi] ?? 1, 0, 2);
           if (bend < 0) off = o >= 3 ? -1 : 0;                                   // 떨어지는 중: 끝만 살짝 들림
           else off = Math.min(3, Math.round(edgeOff * bend + o * 0.85 * bend + m * 0.6 * (o > 1 ? 1 : 0)));
         }
@@ -179,7 +188,7 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
       }
       for (let x = -half; x < half; x++) {
         const X = cx + x, y0 = ys[x];
-        const inside = under[x] != null && x >= lo && x <= hi;
+        const inside = x >= lo && x <= hi;
         // 옆 칸과 끊기지 않게 세로로 이어 채우기 (꺾이는 부분이 두툼한 덩어리가 되도록)
         const nb = x < 0 ? ys[x + 1] : ys[x - 1];
         const from = nb != null ? Math.min(y0, nb + 1) : y0;
@@ -193,7 +202,7 @@ export function drawLayer(f, L, cx, yb, w, time = 0) {
         let bottom = y0 + 1;
         if (inside && bend > 0.4) {
           // 아래 재료 윗면에 닿을 때까지 채워서 틈 없이 착 붙는다
-          const touch = yb + clamp(under[x], -2, 3) - 1;
+          const touch = yb + clamp(under[x] ?? surf[x], -2, 3) - 1;
           for (let y = y0 + 2; y <= touch; y++) f.px(X, y, C[1]);
           bottom = Math.max(bottom, touch);
           // 녹아서 조금 더 스며듦

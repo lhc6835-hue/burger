@@ -2,7 +2,7 @@ import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pick
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
 import { topProfile, drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
 import { motionOf, layerPose, kickAt, drawPosed, drawPieces, bottlePath, totalTime, cheeseBend, cheeseMelt } from './motion.js';
-import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, PATTY_MAX, DONE_CUT, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, descOf, hintOf } from './data.js';
+import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, PATTY_MAX, DONE_CUT, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, subOf, descOf, hintOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
 import { unlock as audioUnlock, sizzle, fireLevel, sfx, setEnabled, setMusic } from './audio.js';
 import { installUiArt, icon, setFavicon } from './ui-art.js';
@@ -716,6 +716,7 @@ function showResult(stack, entry, price, bonus, notes, isNew) {
   $('#resGrade').className = `grade f-gs${g}`;
   $('#resGrade').style.setProperty('--gc', gc);
   $('#resName').textContent = entry ? nameOf(entry) : t('res.noName');
+  $('#resSub').textContent = entry ? subOf(entry) : '';
   $('#resNo').textContent = entry ? t('res.no', { no: noStr(entry) }) : t('res.notInDex');
   $('#resDesc').textContent = entry ? descOf(entry) : t('res.noDesc');
   $('#resNotes').innerHTML = notes.map((n) => `<li>${n}</li>`).join('');
@@ -999,7 +1000,7 @@ function renderBook() {
     el.className = `bk f-g${e.g} ${have ? '' : 'unk'}`;
     el.style.setProperty('--gc', GRADES[e.g].color);
     el.dataset.id = e.id;
-    el.innerHTML = `<div class="art"></div><div class="no">${noStr(e)}</div><div class="nm">${have ? nameOf(e) : '???'}</div><div class="gd">${gradeName(e.g)}</div>`;
+    el.innerHTML = `<div class="art"></div><div class="no">${noStr(e)}</div><div class="nm">${have ? nameOf(e) : '???'}</div><div class="sub">${subOf(e)}</div><div class="gd">${gradeName(e.g)}</div>`;
     el.onclick = () => openDetail(e);
     grid.appendChild(el);
     io.observe(el);
@@ -1017,7 +1018,7 @@ function renderPager(pages, count) {
       if (i && n - sorted[i - 1] > 1) html += '<span>…</span>';
       html += `<button class="${n === bookPage ? 'f-tabOn on' : 'f-dark'}" data-p="${n}">${n + 1}</button>`;
     });
-    html += `<button class="f-dark" data-p="${bookPage + 1}" ${bookPage >= pages - 1 ? 'disabled' : ''}>${t('next')}</button><span>${t('kinds', { n: fmt(count) })}</span>`;
+    html += `<button class="f-dark" data-p="${bookPage + 1}" ${bookPage >= pages - 1 ? 'disabled' : ''}>${t('next')}</button><span>${t(count === 1 ? 'kind1' : 'kinds', { n: fmt(count) })}</span>`;
     el.innerHTML = html;
   });
 }
@@ -1052,12 +1053,12 @@ function openDetail(e) {
   const gchip = `<span class="grade f-gs${e.g}" style="--gc:${GRADES[e.g].color}">${gradeName(e.g)}</span>`;
   let html = `<div class="row2">${gchip}<span class="kv">${noStr(e)}</span></div>`;
   if (have) {
-    html += `<h3>${nameOf(e)}</h3><p class="res-desc">${descOf(e)}</p>
+    html += `<h3>${nameOf(e)}</h3>${subOf(e) ? `<p class="res-sub">${subOf(e)}</p>` : ''}<p class="res-desc">${descOf(e)}</p>
       <div class="kv">${t('detail.price', { p: fmt(e.price) })} · ${t('detail.best', { p: fmt(have.best) })}</div>
       <div class="kv">${t('detail.made', { n: have.n, times: have.n === 1 ? 'time' : 'times', d: new Date(have.at).toLocaleDateString(numLocale()) })}</div>
       <div class="hintbox f-inset"><b>${icon('book', 1)}${t('recipe')}</b>${hintOf(e)}</div>`;
   } else {
-    html += `<h3>???</h3><div class="kv">${t('detail.price', { p: fmt(e.price) })}</div>`;
+    html += `<h3>???</h3>${subOf(e) ? `<p class="res-sub">${subOf(e)}</p>` : ''}<div class="kv">${t('detail.price', { p: fmt(e.price) })}</div>`;
     if (hintAvailable(e)) html += `<div class="hintbox f-inset"><b>${icon('star', 1)}${t('hint')}</b>${hintOf(e)}</div>`;
     else html += `<div class="hintbox f-inset"><b>${icon('lock', 1)}${t('hint.locked')}</b>${t('hint.lockedText', { g: gradeName(e.g) })}<br><button class="buy f-btn ${S.coins < hintCost(e) ? 'no' : ''}" id="buyHint">${icon('coin', 2)}${t('hint.buy', { c: fmt(hintCost(e)) })}</button></div>`;
   }
