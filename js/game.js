@@ -18,7 +18,7 @@ let uid = 1;
 const SAVE_KEY = 'burger-collector-v1';
 const defaultState = () => ({
   coins: 0, unlocked: Object.fromEntries(STARTER.map((k) => [k, 1])), slots: 2, heat: 0, thermo: false,
-  found: {}, hints: {}, served: 0, earned: 0, sound: true, music: true, goal: 0, flags: {}, unseen: 0, tutorial: true,
+  found: {}, hints: {}, served: 0, earned: 0, sound: true, music: true, goal: 0, flags: {}, eggs: {}, unseen: 0, tutorial: true,
 });
 let S = defaultState();
 try {
@@ -196,6 +196,7 @@ function updateGrill(dt, time) {
     }
     const isP = it.kind === 'patty';
     if (isP) it.a = Math.min(1.4, it.a + 0.062 * hm * dt);
+    if (isP && it.a >= 1.38 && !it.fine) { it.fine = true; fireBurst(p.x, p.y); egg('fine'); }
     else it.t = Math.min(1.4, it.t + 0.07 * hm * dt);
     const cook = isP ? it.a : it.t;
     heatSum += isP ? 1 : 0.5;
@@ -321,6 +322,9 @@ function slotAction(i, act) {
     if (it.flipT >= 0) return;
     it.flipT = 0;
     it.flips = (it.flips || 0) + 1;
+    const nowT = nowS();
+    it.flipTimes = (it.flipTimes || []).filter((x) => nowT - x < 4).concat(nowT);
+    if (it.flipTimes.length >= 5) { it.flipTimes = []; egg('juggle'); }
     sfx.flip();
   } else if (act === 'up') {
     if (it.flipT >= 0) return;
@@ -623,6 +627,8 @@ function finishServe() {
   if (b.n >= 1 && b.all(2)) S.flags.medium = 1;
   if (b.n >= 2) S.flags.double = 1;
   if (entry && entry.g >= 1) S.flags.unc = 1;
+  const hr = new Date().getHours();
+  if (hr < 5) setTimeout(() => egg('midnight'), 2500);
   save();
   board.layers = []; board.lid = null;
   afterBoardChange();
@@ -879,6 +885,7 @@ function renderBookHead() {
   const found = Object.keys(S.found).filter((id) => BY_ID[id]).length;
   $('#bookBar').style.width = `${(found / total) * 100}%`;
   $('#bookSummary').textContent = t('book.summary', { n: fmt(S.served), c: fmt(S.earned) });
+  $('#secretCount').textContent = t('egg.count', { n: Object.keys(S.eggs).filter((k) => EGGS.includes(k)).length, t: EGGS.length });
   $('#bookPct').textContent = t('book.pct', { f: fmt(found), t: fmt(total), p: ((found / total) * 100).toFixed(1) });
   const chips = $('#gradeChips');
   chips.innerHTML = '';
@@ -1336,6 +1343,85 @@ function closeTitle() {
 $('#titleScreen').addEventListener('click', closeTitle);
 document.addEventListener('keydown', (e) => { if (titleOpen && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) { e.preventDefault(); closeTitle(); } });
 
+// ───────── 이스터에그 ─────────
+const EGGS = ['konami', 'fine', 'juggle', 'plate', 'moo', 'upside', 'midnight', 'lang'];
+function egg(id) {
+  const first = !S.eggs[id];
+  toast(t(`egg.${id}`), 3200);
+  if (!first) return;
+  S.eggs[id] = 1;
+  S.coins += 77; S.earned += 77;
+  save();
+  const n = Object.keys(S.eggs).filter((k) => EGGS.includes(k)).length;
+  setTimeout(() => {
+    sfx.reveal(3, true);
+    toast(t('egg.found', { n, t: EGGS.length }), 3200);
+    const c = document.createElement('div');
+    c.style.cssText = 'position:fixed;left:50%;top:50%;width:1px;height:1px';
+    document.body.appendChild(c);
+    flyCoins(c, 77, 7, 0);
+    setTimeout(() => c.remove(), 2000);
+  }, 700);
+}
+// 그릴 위 패티가 완전히 숯이 되면 불길이 치솟는다
+function fireBurst(x, y) {
+  for (let i = 0; i < 40; i++) gParts.spawn({ kind: K.EMBER, x: x + rng.range(-14, 14), y: y + rng.range(-4, 4), vx: rng.range(-30, 30), vy: rng.range(-130, -50), life: rng.range(0.8, 1.8) });
+  for (let i = 0; i < 18; i++) gParts.spawn({ kind: K.SMOKE, x: x + rng.range(-12, 12), y: y - 4, vx: rng.range(-10, 10), vy: rng.range(-45, -20), size: rng.range(3, 6), life: rng.range(2, 3.2), dark: 1, alpha: 0.5, delay: rng.range(0, 0.4) });
+  gLights.add(x, y - 10, 70, hex('#ff6a1c'), 1.4, 1.2, 0.8);
+  shake($('.grill-stage'));
+  sfx.flip();
+}
+// 버거 비 (코나미 커맨드)
+function burgerRain() {
+  const pool = CATALOG.filter((e) => e.type !== 'sand');
+  for (let i = 0; i < 36; i++) {
+    const e = pool[Math.floor(Math.random() * pool.length)];
+    const src = burgerCanvas(e.rec(), 42, 44, false);
+    const c = document.createElement('canvas');
+    c.className = 'rain-burger';
+    c.width = src.width; c.height = src.height;
+    c.getContext('2d').drawImage(src, 0, 0);
+    $('#flyLayer').appendChild(c);
+    const x = Math.random() * (innerWidth - 40) - 16, rot = (Math.random() - 0.5) * 720;
+    const a = c.animate([
+      { transform: `translate(${x}px, -120px) rotate(0deg)` },
+      { transform: `translate(${x + (Math.random() - 0.5) * 120}px, ${innerHeight + 40}px) rotate(${rot}deg)` },
+    ], { duration: 1600 + Math.random() * 1600, delay: Math.random() * 1800, easing: 'cubic-bezier(.45,0,.9,.6)', fill: 'backwards' });
+    a.onfinish = () => c.remove();
+  }
+  sfx.reveal(5, false);
+}
+// 키보드: 코나미 커맨드, 'moo'
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+let keyHist = [];
+document.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+  keyHist = keyHist.concat(e.key.length === 1 ? e.key.toLowerCase() : e.key).slice(-10);
+  if (KONAMI.every((k, i) => keyHist[i] === k)) { keyHist = []; burgerRain(); egg('konami'); }
+  if (keyHist.slice(-3).join('') === 'moo') { keyHist = []; sfx.land('grease'); egg('moo'); }
+});
+// 빈 접시를 7번 연타
+let plateClicks = [];
+$('#board').addEventListener('click', () => {
+  if (board.layers.length || serving) return;
+  const n = nowS();
+  plateClicks = plateClicks.filter((x) => n - x < 3).concat(n);
+  sfx.land('bits');
+  if (plateClicks.length >= 7) {
+    plateClicks = [];
+    for (let i = 0; i < 12; i++) bParts.spawn({ kind: K.STAR, x: BC + rng.range(-34, 34), y: PLATE_Y + rng.range(-4, 3), life: rng.range(0.5, 1), size: rng.int(1, 3), color: 0xffffff, delay: rng.range(0, 0.5) });
+    egg('plate');
+  }
+});
+// 로고 버거를 10번 누르면 뒤집힌다
+let logoClicks = [];
+$('#logo').addEventListener('click', () => {
+  const n = nowS();
+  logoClicks = logoClicks.filter((x) => n - x < 4).concat(n);
+  sfx.tap();
+  if (logoClicks.length >= 10) { logoClicks = []; $('#logo').classList.toggle('flipped'); egg('upside'); }
+});
+
 // ───────── 언어 ─────────
 function applyLang() {
   document.documentElement.lang = getLang();
@@ -1350,10 +1436,16 @@ function applyLang() {
   if (view === 'shop') renderShop();
   if (view === 'book') renderBook();
 }
-$('#langBtn').onclick = () => { audioUnlock(); sfx.tap(); setLang(getLang() === 'ko' ? 'en' : 'ko'); applyLang(); };
+let langClicks = [];
+$('#langBtn').onclick = () => {
+  audioUnlock(); sfx.tap(); setLang(getLang() === 'ko' ? 'en' : 'ko'); applyLang();
+  const n = nowS();
+  langClicks = langClicks.filter((x) => n - x < 5).concat(n);
+  if (langClicks.length >= 6) { langClicks = []; egg('lang'); }
+};
 
 applyLang();
 requestAnimationFrame(loop);
 
 // 디버그용 (콘솔에서 확인)
-window.__burger = { S, CATALOG, classify };
+window.__burger = { S, CATALOG, classify, grill };

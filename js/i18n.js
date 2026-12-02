@@ -9,6 +9,12 @@ export const L = (en, ko) => (lang === 'ko' ? ko : en);
 const D = {
   en: {
     title: 'Burger Collector',
+    'egg.found': 'Secret found! ({n}/{t}) +77 coins', 'egg.count': 'Secrets {n}/{t}',
+    'egg.konami': 'Cheat code accepted. It\'s raining burgers!',
+    'egg.fine': 'This is fine.', 'egg.juggle': 'Patty juggler! The patty is getting dizzy.',
+    'egg.plate': 'Clean plate club. Sparkling!', 'egg.moo': 'Moo. (The beef patty agrees.)',
+    'egg.upside': 'Upside-down burger. Australian edition.', 'egg.midnight': 'Midnight snack! Shouldn\'t you be asleep?',
+    'egg.lang': 'Make up your mind! / 마음을 정해요!',
     'title.sub': 'Grill it. Stack it. Collect 25,000+ burgers.', 'title.start': 'Tap to start',
     'tut.bun': 'First, toast a bun. Tap <b>Grill</b>!',
     'tut.patty': 'Now grill a patty. Tap <b>Grill</b>!',
@@ -69,6 +75,12 @@ const D = {
   },
   ko: {
     title: '버거 컬렉터',
+    'egg.found': '비밀 발견! ({n}/{t}) +77 코인', 'egg.count': '숨겨진 비밀 {n}/{t}',
+    'egg.konami': '치트 코드 입력 완료. 버거 비가 내려요!',
+    'egg.fine': '괜찮아, 다 괜찮아.', 'egg.juggle': '패티 저글링! 패티가 어지러워해요.',
+    'egg.plate': '접시 깨끗이 클럽. 반짝반짝!', 'egg.moo': '음메. (소고기 패티도 동의한대요.)',
+    'egg.upside': '거꾸로 버거. 호주 에디션.', 'egg.midnight': '야식 타임! 이제 자야 하지 않아요?',
+    'egg.lang': '마음을 정해요! / Make up your mind!',
     'title.sub': '굽고, 쌓고, 2만 5천 종의 버거를 모으자', 'title.start': '눌러서 시작',
     'tut.bun': '먼저 빵을 구워요. <b>굽기</b>를 눌러요!',
     'tut.patty': '이제 패티를 구워요. <b>굽기</b>를 눌러요!',
