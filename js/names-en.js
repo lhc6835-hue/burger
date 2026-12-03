@@ -227,6 +227,14 @@ export const COMBO_EN = {
 
 // Special burgers in English (key -> [name, description, hint])
 export const SPECIAL_EN = {
+  "copy.bigmick": ["The Big Mick", "A double-decker born under the golden arches. The middle bun is doing a lot of heavy lifting.", "The golden arches' two-story flagship, with an extra bun in the middle. Look up the real build and stack it in order. Any sauce counts as the special sauce."],
+  "copy.whoppa": ["The Whoppa", "One big flame-grilled patty under a whole mountain of veggies. Fit for a king, allegedly.", "The crowned king's signature. One patty, then a pile of veggies and two sauces on top. Look up how it's actually stacked."],
+  "copy.qponder": ["Quarter Ponderer", "A quarter pound of deep thoughts. Two cheese slices hugging the patty like it owes them money.", "The golden arches' quarter-pound burger, cheese edition. There are two slices of cheese, and where they go matters."],
+  "copy.dubdub": ["Double-Dub", "West Coast legend. The secret menu is somehow more famous than the real one.", "That West Coast joint with the palm trees on the cups. Double meat, double cheese, and the veggies go under the patty."],
+  "copy.shack": ["Shack Attack", "Started as a park hot dog cart, now people queue for an hour. Soft bun or bust.", "The cult burger that started at a New York park stand. Lettuce and tomato under the patty, sauce on top, on a soft squishy bun."],
+  "copy.zinga": ["Zinga Zinga", "The Colonel's spicy crispy chicken sandwich. Simple. Iconic. Finger lickin'.", "The white-bearded Colonel's spicy chicken sandwich. Chicken patty, lettuce, mayo. That's literally it."],
+  "copy.fivedudes": ["Five Dudes All The Way", "Ordered at the peanut-box place and said 'everything, please'. No regrets.", "The red-and-white checkered place with free peanuts. Two patties by default, and 'all the way' means eight toppings. No cheese."],
+  "copy.baconator": ["The Baconnihilator", "The square-patty place's bacon bomber. Six strips of bacon. It'll be back.", "The bacon monster from the redhead-with-pigtails place. Two patties, two cheese, six strips of bacon, ketchup and mayo."],
   "crown": ["King of Burgers", "Every luxury in one bite. Bow before eating. Yes, really.", "Three or more medium wagyu, two gold leaves, truffle and blue cheese on golden brioche."],
   "perfect": ["The Perfectionist", "Not a single second wasted. Perfectly balanced, as all things should be.", "Three or more patties, all perfectly even medium on both sides. Golden buns."],
   "aurora": ["Aurora Borealis", "One bite and the sky lights up green and purple. Ascended.", "All five sauces and fourteen or more different toppings."],

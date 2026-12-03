@@ -2,7 +2,7 @@ import { Screen, Frame, Rng, hex, H, clamp, lerp, ease, hash2, vnoise, mix, pick
 import { Particles, Lights, K, flare, sparkle } from './fx.js';
 import { topProfile, shiftedProfile, settleStack, drawLayerG, drawLayer, drawBurger, drawPattyTop, drawBunTop, drawBottleDown, stackHeight, layerH, ingredientIcon, burgerCanvas, crumbRamp, pattyRamp, PALETTE, SAUCE } from './sprites.js';
 import { motionOf, layerPose, kickAt, drawPosed, drawPieces, bottlePath, totalTime, cheeseBend, cheeseMelt } from './motion.js';
-import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, PATTY_MAX, DONE_CUT, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, subOf, descOf, hintOf } from './data.js';
+import { INGS, ING_KEYS, STARTER, UPGRADES, GRADES, CATALOG, BY_ID, classify, salePrice, doneCat, PATTY_MAX, DONE_CUT, toastCat, recipe, ingName, ingDesc, gradeName, upName, upDesc, doneLabel, toastLabel, pattyShort, nameOf, subOf, descOf, hintOf, buildOf } from './data.js';
 import { t, getLang, setLang, numLocale } from './i18n.js';
 import { unlock as audioUnlock, sizzle, fireLevel, sfx, setEnabled, setMusic } from './audio.js';
 import { installUiArt, icon, setFavicon } from './ui-art.js';
@@ -945,7 +945,7 @@ const PAGE = 60;
 const noStr = (e) => `No.${String(e.no).padStart(5, '0')}`;
 const bookIcons = new Map();
 let io = null;
-function hintAvailable(e) { return e.g <= 2 || S.hints[e.id]; }
+function hintAvailable(e) { return e.g <= 2 || e.copy || S.hints[e.id]; }
 function hintCost(e) { return Math.round(e.price * 0.6); }
 
 function renderBookHead() {
@@ -991,7 +991,7 @@ function renderBook() {
     const have = !!S.found[e.id];
     if (bookGrade >= 0 && e.g !== bookGrade) return false;
     if (onlyFound && !have) return false;
-    if (bookPat === 'special' ? e.type !== 'special' : bookPat === 'none' ? e.type !== 'sand' : bookPat && e.pat !== bookPat) return false;
+    if (bookPat === 'copy' ? !e.copy : bookPat === 'special' ? e.type !== 'special' : bookPat === 'none' ? e.type !== 'sand' : bookPat && e.pat !== bookPat) return false;
     if (bookBun && e.bun !== bookBun) return false;
     if (q && !(have && nameOf(e).toLowerCase().includes(q.toLowerCase())) && !noStr(e).includes(q)) return false;
     return true;
@@ -1060,7 +1060,7 @@ function openDetail(e) {
     html += `<h3>${nameOf(e)}</h3>${subOf(e) ? `<p class="res-sub">${subOf(e)}</p>` : ''}<p class="res-desc">${descOf(e)}</p>
       <div class="kv">${t('detail.price', { p: fmt(e.price) })} · ${t('detail.best', { p: fmt(have.best) })}</div>
       <div class="kv">${t('detail.made', { n: have.n, times: have.n === 1 ? 'time' : 'times', d: new Date(have.at).toLocaleDateString(numLocale()) })}</div>
-      <div class="hintbox f-inset"><b>${icon('book', 1)}${t('recipe')}</b>${hintOf(e)}</div>`;
+      <div class="hintbox f-inset"><b>${icon('book', 1)}${t('recipe')}</b>${e.copy ? buildOf(e) : hintOf(e)}</div>`;
   } else {
     html += `<h3>???</h3>${subOf(e) ? `<p class="res-sub">${subOf(e)}</p>` : ''}<div class="kv">${t('detail.price', { p: fmt(e.price) })}</div>`;
     if (hintAvailable(e)) html += `<div class="hintbox f-inset"><b>${icon('star', 1)}${t('hint')}</b>${hintOf(e)}</div>`;

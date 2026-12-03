@@ -431,6 +431,64 @@ const SPECIALS = [
     cond: (b) => b.n === 0 && b.onlyOf(['tomato']),
     rec: () => recipe('tomato') },
 ];
+// ── 카피캣: 실제로 유명한 버거의 레시피를 그대로 따라 쌓으면 나오는 버거 ──
+// pat: 아래에서 위로. S = 아무 소스. 패티/중간빵 사이 구간 안에서는 순서가 바뀌어도 된다 (실제 레시피도 집마다 조금씩 다르니까).
+// 패티는 레어~웰던 사이로만 익히면 된다.
+export const COPYCATS = [
+  { key: 'bigmick', bun: 'sesame', pat: 'S lettuce onion cheddar beef mid S lettuce onion pickle beef',
+    name: '빅 믹', d: '노란 아치 아래에서 태어난 2층 버거. 가운데 빵이 핵심이다.',
+    hint: '황금 아치 가게의 2층짜리 간판 메뉴. 가운데에 빵이 한 장 더 들어간다. 진짜 레시피를 찾아보고 순서대로 쌓아 봐. 특제 소스는 아무 소스로 대신해도 OK.' },
+  { key: 'whoppa', bun: 'sesame', pat: 'beef pickle ketchup onion tomato lettuce mayo',
+    name: '와파', d: '불맛 나는 큼직한 패티 한 장에 채소를 산처럼. 왕이 먹는 버거라나.',
+    hint: '왕관 쓴 가게의 대표 메뉴. 패티는 한 장, 위로 채소와 소스 두 가지. 실제로 어떻게 쌓는지 찾아봐.' },
+  { key: 'qponder', bun: 'sesame', pat: 'cheddar beef cheddar onion pickle ketchup mustard',
+    name: '쿼터 폰더러', d: '4분의 1파운드짜리 고민. 치즈가 패티를 위아래로 꽉 붙잡고 있다.',
+    hint: '황금 아치 가게의 "4분의 1" 버거, 치즈 버전. 치즈가 두 장인데 위치가 중요하다.' },
+  { key: 'dubdub', bun: '', pat: 'S tomato lettuce beef cheddar beef cheddar onion',
+    name: '더블-더브', d: '서부 해안의 전설. 메뉴판에 없는 메뉴가 더 유명한 집.',
+    hint: '야자수 컵으로 유명한 서부의 버거집. 고기 두 장, 치즈 두 장. 채소는 패티 아래에 깔린다.' },
+  { key: 'shack', bun: 'brioche', pat: 'lettuce tomato beef cheddar S',
+    name: '쉑 어택', d: '공원 노점에서 시작해 줄 서서 먹는 버거가 됐다. 폭신한 빵이 생명.',
+    hint: '뉴욕 공원 노점 출신의 그 버거. 양상추와 토마토가 패티 아래, 소스는 맨 위. 빵은 폭신한 걸로.' },
+  { key: 'zinga', bun: 'sesame', pat: 'chicken lettuce mayo',
+    name: '징가 징가', d: '할아버지 대령님의 매콤 바삭 치킨버거. 단순한 게 최고다.',
+    hint: '하얀 수염 대령님 가게의 매운 치킨버거. 치킨 패티, 양상추, 마요. 그게 전부.' },
+  { key: 'fivedudes', bun: 'sesame', pat: 'mayo lettuce pickle tomato beef beef onion mushroom ketchup mustard',
+    name: '파이브 듀드 올더웨이', d: '땅콩 상자가 쌓인 그 가게에서 토핑을 전부 달라고 했다.',
+    hint: '빨간 체크무늬, 공짜 땅콩의 그 가게. 기본이 패티 두 장이고 "올 더 웨이"로 주문하면 여덟 가지 토핑이 들어간다. 치즈는 없음.' },
+  { key: 'baconator', bun: 'sesame', pat: 'beef cheddar bacon bacon bacon beef cheddar bacon bacon bacon ketchup mayo',
+    name: '베이커니힐레이터', d: '네모 패티 가게의 베이컨 폭격기. 베이컨 여섯 줄이 터미네이터처럼 돌아왔다.',
+    hint: '양갈래 빨간 머리 가게의 베이컨 괴물. 패티 둘, 치즈 둘, 베이컨 여섯 줄, 케첩과 마요.' },
+];
+const SEG_BREAK = (k) => k === 'mid' || INGS[k]?.kind === 'patty';
+function segsOf(tokens) {
+  const segs = [[]], brk = [];
+  for (const k of tokens) { if (SEG_BREAK(k)) { brk.push(k); segs.push([]); } else segs[segs.length - 1].push(k); }
+  return { segs, brk };
+}
+function copyMatcher(c) {
+  const want = segsOf(c.pat.split(' '));
+  return (b) => {
+    if (c.bun && b.bun !== c.bun) return false;
+    if (!b.pats.every((p) => p.cat >= 1 && p.cat <= 3)) return false;
+    const got = segsOf(b.seq);
+    if (got.brk.join() !== want.brk.join()) return false;
+    return want.segs.every((ws, i) => {
+      const cnt = {};
+      for (const k of got.segs[i]) cnt[k] = (cnt[k] || 0) + 1;
+      let wild = 0;
+      for (const k of ws) { if (k === 'S') { wild++; continue; } if (!cnt[k]) return false; cnt[k]--; }
+      let rest = 0;
+      for (const k in cnt) { if (!cnt[k]) continue; if (INGS[k].kind !== 'sauce') return false; rest += cnt[k]; }
+      return rest === wild;
+    });
+  };
+}
+for (const c of COPYCATS) {
+  SPECIALS.push({ key: `copy.${c.key}`, copy: c, g: 3, name: c.name, d: c.d, hint: c.hint, cond: copyMatcher(c),
+    rec: () => recipe(c.pat.replace(/\bS\b/g, 'mayo').replace(/beef|chicken/g, '$&:m'), c.bun || 'sesame') });
+}
+
 // 같은 재료를 많이 넣을수록 이름이 길어지는 버거
 for (const k of Object.keys(EN.OVERLOAD_EN)) {
   const bonus = k === 'gold' ? 2 : k === 'truffle' ? 1 : 0;
@@ -504,14 +562,15 @@ export const ALL_CANDIDATES = [];
     BY_ID[e.id] = e;
   }
   for (const s of SPECIALS) {
-    const e = { id: `S.${s.key}`, key: s.key, over: s.over, tier: s.tier, type: 'special', g: s.g, name: s.name, d: s.d, hint: s.hint, cond: s.cond, rec: s.rec, pat: '', bun: '' };
+    const e = { id: `S.${s.key}`, key: s.key, copy: s.copy, over: s.over, tier: s.tier, type: 'special', g: s.g, name: s.name, d: s.d, hint: s.hint, cond: s.cond, rec: s.rec, pat: '', bun: '' };
     e.price = Math.round(GRADES[s.g].base * 1.35);
     CATALOG.push(e);
     BY_ID[e.id] = e;
   }
 })();
 
-const SPECIAL_ENTRIES = SPECIALS.map((s) => BY_ID[`S.${s.key}`]).sort((a, b) => b.g - a.g);
+// 카피캣은 레시피가 정확해야 나오니까 가장 먼저 판정
+const SPECIAL_ENTRIES = SPECIALS.map((s) => BY_ID[`S.${s.key}`]).sort((a, b) => (b.copy ? 1 : 0) - (a.copy ? 1 : 0) || b.g - a.g);
 
 // 버거 판정: 도감 항목 또는 null
 export function classify(stack) {
@@ -579,7 +638,7 @@ export function nameOf(e) {
   return `${c} ${PATTY_NOUN[e.pat]}`;
 }
 export function subOf(e) {
-  if (e.type === 'special') return '';
+  if (e.type === 'special') return e.copy ? (en() ? 'Copycat' : '카피캣') : '';
   const parts = [];
   if (e.type === 'family') {
     if (e.cnt > 0) parts.push(en() ? ['', 'Double', 'Triple'][e.cnt] : ['', '더블', '트리플'][e.cnt]);
@@ -650,6 +709,15 @@ export function descOf(e) {
   return out;
 }
 const DONE_D_KO_ALL = EN.DONE_D_KO;
+// 카피캣 버거의 정확한 쌓는 순서 (찾은 뒤 레시피 칸에 보여 줌)
+export function buildOf(e) {
+  const c = e.copy;
+  const bun = ingName(c.bun || 'sesame');
+  const name = (k) => (k === 'S' ? (en() ? 'Any sauce' : '아무 소스') : k === 'mid' ? (en() ? 'Middle bun' : '중간 빵') : ingName(k));
+  const parts = c.pat.split(' ').map(name);
+  const head = c.bun ? bun : en() ? 'Any bun' : '아무 빵';
+  return `${head} → ${parts.join(' → ')} → ${head}<br><small>${en() ? 'Bottom to top. Order within each patty section can vary. Cook patties rare to well.' : '아래에서 위로. 패티 사이 구간 안에서는 순서가 달라도 된다. 패티는 레어~웰던.'}</small>`;
+}
 export function hintOf(e) {
   if (!en()) return e.hint;
   if (e.type === 'special') return e.over ? `${EN.OVERLOAD_TIERS[e.tier]} or more ${EN.ING_EN[e.over][0]}.` : EN.SPECIAL_EN[e.key][2];
