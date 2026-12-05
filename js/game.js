@@ -442,16 +442,16 @@ function boardStack() {
 
 let serving = false;
 const nowS = () => performance.now() / 1000;
-function addBun(k, t) {
+function addBun(k, tv) {
   if (serving) return false;
   if (!board.layers.length) {
-    board.layers.push({ k, r: 'bot', t, seed: rng.int(1, 9999), at: nowS() });
-    board.lid = { k, t, seed: rng.int(1, 9999) };
+    board.layers.push({ k, r: 'bot', t: tv, seed: rng.int(1, 9999), at: nowS() });
+    board.lid = { k, t: tv, seed: rng.int(1, 9999) };
     afterBoardChange();
     return true;
   }
   if (board.layers.length >= MAX_LAYERS - 1) { toast(t('toast.max')); sfx.error(); return false; }
-  board.layers.push({ k, r: 'mid', t, seed: rng.int(1, 9999), at: nowS() });
+  board.layers.push({ k, r: 'mid', t: tv, seed: rng.int(1, 9999), at: nowS() });
   toast(t('toast.mid'));
   afterBoardChange();
   return true;
@@ -1517,4 +1517,4 @@ applyLang();
 requestAnimationFrame(loop);
 
 // 디버그용 (콘솔에서 확인)
-window.__burger = { S, CATALOG, classify, grill, board };
+window.__burger = { S, CATALOG, classify, grill, board, putOnGrill, slotAction, addBun, addToBoard, serve };
